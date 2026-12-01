@@ -5,6 +5,7 @@ mod apps_page;
 mod insights_page;
 mod pages;
 mod settings_away;
+mod update_popup;
 mod checkup;
 mod perf_page;
 mod traffic_page;
@@ -99,13 +100,23 @@ pub struct App {
     tray: Option<tray_icon::TrayIcon>,
     start_hidden: bool,
     boot_frames: u32,
+    /// Test-picture page name given at start (--page)
+    page_arg: Option<String>,
+    /// "Remind me later" was chosen for the update pop-up
+    update_later: bool,
+    last_update_check: Instant,
+    shortcut_offer_open: bool,
     hidden_hint_shown: bool,
     autostart: bool,
-    /// Result of a "send a test" for phone or email alerts
+    /// Result of a background test (SNMP sign-in and similar)
     test_result: Arc<Mutex<Option<String>>>,
     /// Results of the Settings checkup
     checks: checkup::Checks,
     repo_input: String,
+    /// QR code for subscribing to the ntfy topic (link, picture)
+    qr: Option<(String, egui::TextureHandle)>,
+    /// Scroll Settings to the Phone alerts section (frames left to keep trying while the page settles)
+    scroll_to_phone: u8,
     sel_country: Option<String>,
     traffic_range: i64,
     scrub: f32,
@@ -113,6 +124,7 @@ pub struct App {
     apps_search: String,
     sel_app: Option<String>,
     sel_host: Option<String>,
+    sel_domain: Option<String>,
     world: Option<egui::TextureHandle>,
     alerts_tab: u8,
     open_alert: Option<u64>,
@@ -194,6 +206,24 @@ impl App {
             None
         };
         let update_state: crate::update::UpdateRef = Default::default();
+        // Test picture of the update pop-up: pretend a newer version was found.
+        if page.as_deref() == Some("update-popup") {
+            let mut u = update_state.lock().unwrap();
+            u.checked = true;
+            u.newer = true;
+            u.latest = Some(crate::update::Release {
+                tag: "v9.9.0".into(),
+                version: (9, 9, 0),
+                notes: "- Example: a new page
+- Example: faster scans
+- Example: fixes".into(),
+                page: String::new(),
+                asset_url: Some(String::new()),
+                asset_size: 0,
+                sums_url: None,
+                asset_names: vec![],
+            });
+        }
         let want_check = !crate::update::repo().is_empty() && screenshot.is_none() && shared.lock().unwrap().settings.check_updates;
         if want_check {
             crate::update::check(update_state.clone(), cc.egui_ctx.clone());
@@ -211,13 +241,14 @@ impl App {
             Some("map") | Some("map-type") | Some("map-room") => Page::Map,
             Some("performance") => Page::Performance,
             Some("traffic") => Page::Traffic,
-            Some("apps") | Some("countries") | Some("destinations") => Page::Apps,
+            Some("apps") | Some("countries") | Some("destinations") | Some("lookups") => Page::Apps,
             Some("insights") => Page::Insights,
             Some("speed") => Page::Speed,
             Some("about") => Page::About,
             Some("alerts") => Page::Alerts,
             Some("reports") => Page::Reports,
-            Some("settings") => Page::Settings,
+            Some("settings") | Some("phone") => Page::Settings,
+            Some("update-popup") | Some("start-menu") => Page::Dashboard,
             _ => Page::Dashboard,
         };
         App {
@@ -245,18 +276,25 @@ impl App {
             tray,
             start_hidden: background_start,
             boot_frames: 0,
+            page_arg: page_arg.clone(),
+            update_later: false,
+            last_update_check: Instant::now(),
+            shortcut_offer_open: false,
             hidden_hint_shown: false,
             autostart: crate::background::autostart_enabled(),
             test_result: Default::default(),
             checks: Default::default(),
             repo_input: crate::update::repo().to_string(),
+            qr: None,
+            scroll_to_phone: if page_arg.as_deref() == Some("phone") { 4 } else { 0 },
             sel_country: None,
             traffic_range: 3600,
             scrub: 1.0,
-            apps_tab: match page_arg.as_deref() { Some("destinations") => 1, Some("countries") => 2, _ => 0 },
+            apps_tab: match page_arg.as_deref() { Some("destinations") => 1, Some("countries") => 2, Some("lookups") => 4, _ => 0 },
             apps_search: String::new(),
             sel_app: None,
             sel_host: None,
+            sel_domain: None,
             world: None,
             alerts_tab: 0,
             open_alert: None,
@@ -349,7 +387,7 @@ impl eframe::App for App {
                 }
             }
         }
-        if self.page == Page::Apps && (self.sel_app.is_some() || self.sel_host.is_some()) {
+        if self.page == Page::Apps && (self.sel_app.is_some() || self.sel_host.is_some() || (self.sel_domain.is_some() && self.apps_tab == 4)) {
             egui::SidePanel::right("app_detail")
                 .exact_width(370.0)
                 .resizable(false)
@@ -376,6 +414,7 @@ impl eframe::App for App {
 
         self.add_dialog(ctx, &mut s);
         self.confirm_dialogs(ctx, &mut s);
+        self.popups(ctx, &mut s);
 
         if let Some((msg, at)) = &self.toast {
             if at.elapsed().as_secs() < 6 {
@@ -869,7 +908,7 @@ impl App {
                 crate::background::desktop_notify("HomeNet Watch is still watching", &format!("It keeps checking your network in the background. {}", where_));
             }
         }
-        // A phone/email test finished
+        // A background test finished
         if let Some(msg) = self.test_result.lock().unwrap().take() {
             self.toast = Some((msg, Instant::now()));
         }

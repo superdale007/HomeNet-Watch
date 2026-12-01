@@ -58,6 +58,9 @@ pub struct AppStat {
     pub changed_since_pin: bool,
     #[serde(default)]
     pub parent: Option<String>,
+    /// Web addresses (names) this program connected to, from the lookup list
+    #[serde(default)]
+    pub lookups: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -91,6 +94,9 @@ pub struct Host {
     /// When recent connections to it started (for regular check-in detection)
     #[serde(default)]
     pub starts: Vec<i64>,
+    /// Web addresses (names) that pointed to this address
+    #[serde(default)]
+    pub dns_names: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -113,6 +119,40 @@ pub struct TrafficSaved {
     pub speed: Vec<SpeedResult>,
     #[serde(default)]
     pub beacons_alerted: Vec<String>,
+    /// Every web address looked up, with what it pointed to and which programs used it
+    #[serde(default)]
+    pub domains: HashMap<String, Domain>,
+    #[serde(default)]
+    pub tunnel_alerted: HashMap<String, i64>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct Domain {
+    pub name: String,
+    pub first_seen: i64,
+    pub last_seen: i64,
+    #[serde(default)]
+    pub ips: Vec<String>,
+    #[serde(default)]
+    pub apps: Vec<String>,
+    #[serde(default)]
+    pub category: String,
+    /// Looks like data hidden in the name (part of a tunnelling pattern)
+    #[serde(default)]
+    pub flagged: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum DnsStatus {
+    #[default]
+    Starting,
+    /// This system has no readable lookup list (Mac, Linux)
+    Unavailable,
+    /// Windows only shows the list to administrators
+    NeedsAdmin,
+    /// Running as administrator, but Windows' list came back empty
+    Empty,
+    Working,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -159,6 +199,9 @@ pub struct Traffic {
     pub speed: SpeedRun,
     pub lan_admin: Vec<(i64, Ipv4Addr, u16)>,
     pub lateral_alerted: i64,
+    /// address -> names, from the latest look at the lookup list
+    pub ip_names: HashMap<Ipv4Addr, Vec<String>>,
+    pub dns_status: DnsStatus,
 }
 
 impl Traffic {
@@ -380,6 +423,23 @@ pub fn start(shared: SharedRef, ctx: eframe::egui::Context) {
         });
     }
 
+    // 5) the web addresses this computer looked up, matched to programs, and hidden-data detection
+    {
+        let shared = shared.clone();
+        std::thread::spawn(move || loop {
+            let mut read = crate::dnswatch::read_cache();
+            {
+                let mut s = shared.lock().unwrap();
+                // Test pictures only: sample lookups pointing at places programs really connected to.
+                if std::env::var_os("HNW_TEST_LOOKUPS").is_some() && read.as_ref().map(|v| v.is_empty()).unwrap_or(true) {
+                    read = Some(sample_lookups(&s));
+                }
+                apply_lookups(&mut s, read);
+            }
+            std::thread::sleep(Duration::from_secs(15));
+        });
+    }
+
     // 4) countries (only if the person turned it on) and regular check-in detection
     {
         let shared = shared.clone();
@@ -562,6 +622,7 @@ fn poll_connections(
     }
     tracks.retain(|k, _| seen.contains(k));
     s.traffic.conns = conns;
+    link_names_to_programs(&mut s);
     s.traffic.dirty = true;
 
     // keep the destination table a sensible size
@@ -762,4 +823,187 @@ pub fn start_speed_test(s: &mut Shared, shared: SharedRef, ctx: eframe::egui::Co
 
 pub fn bytes(b: u64) -> String {
     crate::perf::bytes(b)
+}
+
+/// Take in the latest lookup list: remember each name, what it pointed to, and
+/// better names and categories for destinations; then look for hidden data.
+fn apply_lookups(s: &mut Shared, read: Option<Vec<crate::dnswatch::CacheEntry>>) {
+    let t = now();
+    let Some(entries) = read else {
+        s.traffic.dns_status = DnsStatus::Unavailable;
+        return;
+    };
+    if entries.is_empty() {
+        // Recent Windows versions show the list only to administrators.
+        if s.traffic.dns_status != DnsStatus::Working {
+            s.traffic.dns_status = if crate::dnswatch::is_elevated() { DnsStatus::Empty } else { DnsStatus::NeedsAdmin };
+        }
+        return;
+    }
+    s.traffic.dns_status = DnsStatus::Working;
+    let public = Ipv4Addr::new(8, 8, 8, 8); // any public address: classify by the name alone
+    let mut ip_names: HashMap<Ipv4Addr, Vec<String>> = HashMap::new();
+    for e in &entries {
+        let d = s.traffic.saved.domains.entry(e.name.clone()).or_insert_with(|| Domain {
+            name: e.name.clone(),
+            first_seen: t,
+            category: crate::categories::classify(Some(&e.name), public).to_string(),
+            flagged: false,
+            ..Default::default()
+        });
+        d.last_seen = t;
+        for ip in &e.ips {
+            push_unique(&mut d.ips, ip.to_string(), 16);
+            push_unique(ip_names.entry(*ip).or_default(), e.name.clone(), 8);
+        }
+    }
+    // Destinations get the names that point at them (and a better category).
+    for (ip, names) in &ip_names {
+        if let Some(h) = s.traffic.saved.hosts.get_mut(&ip.to_string()) {
+            for n in names {
+                push_unique(&mut h.dns_names, n.clone(), 8);
+            }
+            if let Some(cat) = names.iter().map(|n| crate::categories::classify(Some(n), *ip)).find(|c| *c != "Other") {
+                h.category = cat.to_string();
+            }
+        }
+    }
+    s.traffic.ip_names = ip_names;
+    link_names_to_programs(s);
+
+    // Data hidden in lookups: many long, random-looking names under one site in 30 minutes.
+    let recent: Vec<String> = s.traffic.saved.domains.values().filter(|d| t - d.first_seen < 1800).map(|d| d.name.clone()).collect();
+    for (base, count, example) in crate::dnswatch::tunnel_suspects(recent.iter().map(|x| x.as_str()), 10) {
+        let mut apps: Vec<String> = vec![];
+        for d in s.traffic.saved.domains.values_mut() {
+            if crate::dnswatch::base_domain(&d.name) == base && crate::dnswatch::looks_like_hidden_data(&d.name) {
+                d.flagged = true;
+                for a in &d.apps {
+                    push_unique(&mut apps, a.clone(), 5);
+                }
+            }
+        }
+        let last = s.traffic.saved.tunnel_alerted.get(&base).cloned().unwrap_or(0);
+        if t - last > 86400 {
+            s.traffic.saved.tunnel_alerted.insert(base.clone(), t);
+            let who = if apps.is_empty() { String::new() } else { format!(" by {}", apps.join(", ")) };
+            let ex: String = example.chars().take(60).collect();
+            s.add_alert(
+                "dns-tunnel",
+                Severity::Warning,
+                None,
+                format!("Possible data hidden in web address lookups to {}{}: {} unusual names in 30 minutes (for example {}…)", base, who, count, ex),
+            );
+        }
+    }
+    // keep the list a sensible size
+    if s.traffic.saved.domains.len() > 6000 {
+        let mut v: Vec<(String, i64)> = s.traffic.saved.domains.iter().map(|(k, d)| (k.clone(), d.last_seen)).collect();
+        v.sort_by_key(|x| x.1);
+        for (k, _) in v.iter().take(1000) {
+            s.traffic.saved.domains.remove(k);
+        }
+    }
+    s.traffic.dirty = true;
+}
+
+/// Note which names each program's open connections use.
+fn link_names_to_programs(s: &mut Shared) {
+    if s.traffic.ip_names.is_empty() {
+        return;
+    }
+    let pairs: Vec<(String, Vec<String>)> = s
+        .traffic
+        .conns
+        .iter()
+        .filter_map(|c| s.traffic.ip_names.get(&c.remote).map(|n| (c.app.clone(), n.clone())))
+        .collect();
+    for (app_key, names) in pairs {
+        let app_name = match s.traffic.saved.apps.get_mut(&app_key) {
+            Some(a) => {
+                for n in &names {
+                    push_unique(&mut a.lookups, n.clone(), 300);
+                }
+                a.name.clone()
+            }
+            None => continue,
+        };
+        for n in &names {
+            if let Some(d) = s.traffic.saved.domains.get_mut(n) {
+                push_unique(&mut d.apps, app_name.clone(), 20);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod lookup_tests {
+    use super::*;
+    use crate::dnswatch::CacheEntry;
+
+    fn empty() -> Shared {
+        Shared {
+            devices: vec![],
+            events: Default::default(),
+            settings: Default::default(),
+            scan: Default::default(),
+            next_id: 0,
+            local_ip: None,
+            gateway: None,
+            dirty: false,
+            persist: false,
+            check_now: false,
+            attention: false,
+            external_ip: None,
+            window_active: true,
+            traffic: Traffic::default(),
+            last_gateway: None,
+            gateway_mac: None,
+        }
+    }
+
+    #[test]
+    fn names_link_to_programs_and_tunnels_alert_once() {
+        let mut s = empty();
+        let ip = Ipv4Addr::new(93, 184, 216, 34);
+        s.traffic.saved.apps.insert("app1".into(), AppStat { key: "app1".into(), name: "Sneaky.exe".into(), ..Default::default() });
+        s.traffic.saved.hosts.insert(ip.to_string(), Host { ip: ip.to_string(), ..Default::default() });
+        s.traffic.conns = vec![Conn { app: "app1".into(), pid: 1, remote: ip, rport: 443, lport: 5000, since: 0, rx: 0, tx: 0 }];
+        let mut entries = vec![CacheEntry { name: "www.example.com".into(), ips: vec![ip] }];
+        for i in 0..12 {
+            entries.push(CacheEntry { name: format!("{}q8w7e6r5t4y3u2i1o0p9a8s7d6f5g4h3j2.t.bad.example", i), ips: vec![Ipv4Addr::new(203, 0, 113, i as u8)] });
+        }
+        apply_lookups(&mut s, Some(entries.clone()));
+        assert_eq!(s.traffic.dns_status, DnsStatus::Working);
+        assert!(s.traffic.saved.apps["app1"].lookups.contains(&"www.example.com".to_string()));
+        assert_eq!(s.traffic.saved.domains["www.example.com"].apps, vec!["Sneaky.exe".to_string()]);
+        assert!(!s.traffic.saved.domains["www.example.com"].flagged);
+        assert!(s.traffic.saved.hosts[&ip.to_string()].dns_names.contains(&"www.example.com".to_string()));
+        assert_eq!(s.traffic.saved.domains.values().filter(|d| d.flagged).count(), 12);
+        let alerts = |s: &Shared| s.events.iter().filter(|e| e.kind == "dns-tunnel").count();
+        assert_eq!(alerts(&s), 1);
+        apply_lookups(&mut s, Some(entries));
+        assert_eq!(alerts(&s), 1, "only one alert per site per day");
+        // an empty list later means the rights were lost; keep what we have
+        apply_lookups(&mut s, Some(vec![]));
+        assert_eq!(s.traffic.dns_status, DnsStatus::Working);
+        let mut fresh = empty();
+        apply_lookups(&mut fresh, Some(vec![]));
+        assert_eq!(fresh.traffic.dns_status, DnsStatus::NeedsAdmin);
+    }
+}
+
+/// Sample lookups for test pictures (HNW_TEST_LOOKUPS): real destinations get example names,
+/// plus a burst of hidden-data-style names.
+fn sample_lookups(s: &Shared) -> Vec<crate::dnswatch::CacheEntry> {
+    use crate::dnswatch::CacheEntry;
+    let mut conn_ips: Vec<Ipv4Addr> = s.traffic.conns.iter().map(|c| c.remote).collect();
+    conn_ips.sort();
+    conn_ips.dedup();
+    let names = ["www.example.com", "update.example.net", "cdn.example.org", "api.example.com", "login.example.net", "telemetry.example.org", "images.example.com", "mail.example.org"];
+    let mut v: Vec<CacheEntry> = conn_ips.iter().zip(names.iter()).map(|(ip, n)| CacheEntry { name: n.to_string(), ips: vec![*ip] }).collect();
+    for i in 0..12u8 {
+        v.push(CacheEntry { name: format!("{}k3j9x0q2m7v5b8n1c4z6l0p3a9s2d5f8g1h4.t.tunnel.example", i), ips: vec![] });
+    }
+    v
 }

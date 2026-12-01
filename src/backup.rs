@@ -79,7 +79,7 @@ pub fn make(s: &Shared, with_traffic: bool) -> Backup {
     Backup {
         created: crate::model::now(),
         app_version: env!("CARGO_PKG_VERSION").into(),
-        settings: Settings { smtp_pass: String::new(), ..s.settings.clone() },
+        settings: s.settings.clone(),
         devices: s
             .devices
             .iter()

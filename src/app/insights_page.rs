@@ -150,6 +150,29 @@ impl App {
             }
         }
 
+        // lookups that look like hidden data, grouped by site
+        let mut hidden: std::collections::BTreeMap<String, (usize, Vec<String>)> = Default::default();
+        for d in tr.domains.values().filter(|d| d.flagged) {
+            let e = hidden.entry(crate::dnswatch::base_domain(&d.name)).or_default();
+            e.0 += 1;
+            for a in &d.apps {
+                if !e.1.contains(a) {
+                    e.1.push(a.clone());
+                }
+            }
+        }
+        for (site, (n, who)) in hidden {
+            let app = who.first().and_then(|w| apps.iter().find(|a| &a.name == w)).map(|a| a.key.clone());
+            look.push(Item {
+                text: format!("{} looked up {} unusual names under {}", if who.is_empty() { "A program".to_string() } else { who.join(", ") }, n, site),
+                detail: "Long, random-looking names can carry hidden data past firewalls. Some security products do this harmlessly; see Apps & sites, Lookups.".into(),
+                color: RED,
+                app,
+                host: None,
+                device: None,
+            });
+        }
+
         // 4. ads & tracking
         let mut tracking: Vec<(String, usize)> = vec![];
         for a in &apps {

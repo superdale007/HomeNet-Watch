@@ -448,6 +448,7 @@ pub fn mitre_details(id: &str) -> Option<(&'static str, &'static str)> {
         "T1554" => ("Compromise Host Software Binary", "Persistence"),
         "T1071" => ("Application Layer Protocol", "Command and Control"),
         "T1021" => ("Remote Services", "Lateral Movement"),
+        "T1071.004" => ("Application Layer Protocol: DNS", "Command and Control, Exfiltration"),
         _ => return None,
     })
 }
@@ -476,9 +477,9 @@ impl Event {
     }
 }
 
-pub const ALERT_KINDS: [&str; 19] = [
+pub const ALERT_KINDS: [&str; 20] = [
     "offline", "back-online", "slow", "port-closed", "new-device", "departed", "address-changed", "gateway-change", "arp-spoof", "new-open-port",
-    "web-check", "dns-check", "nas-problem", "program-changed", "beacon", "lateral", "speed", "scan", "other",
+    "web-check", "dns-check", "nas-problem", "program-changed", "beacon", "dns-tunnel", "lateral", "speed", "scan", "other",
 ];
 
 /// Plain-language explanation and suggested action for each alert type.
@@ -499,6 +500,7 @@ pub fn alert_info(kind: &str) -> AlertInfo {
         "nas-problem" => ("Storage or system stats", "Your NAS or another device reported a problem: a disk, a storage pool, temperature, or a full volume.", "Open the Performance page for details. Replace failing disks soon and keep a backup.", ""),
         "program-changed" => ("Trusted program changed", "A program you trusted now has a different fingerprint. Updates do this, but so does tampering.", "If the program just updated, open it in Apps and trust the new version. If it didn't, scan the computer for malware.", "T1554"),
         "beacon" => ("Regular check-ins", "A program contacts the same internet address at very regular intervals. Many apps do this to check for updates or messages; malware does it to receive commands.", "If you know the program, it's probably fine. If you don't recognize it, look it up and consider removing it.", "T1071"),
+        "dns-tunnel" => ("Data hidden in lookups", "A program looked up many long, random-looking web addresses under one site in a short time. Each lookup can carry a little hidden data, a way to sneak information out or receive commands past firewalls (\"DNS tunnelling\"). Some security and anti-virus products do this harmlessly.", "Open Apps & sites, Lookups, to see which program did it. If you don't recognise it, disconnect the computer from the internet and scan it for malware.", "T1071.004"),
         "lateral" => ("Reaching many home devices", "This computer contacted many devices at home on remote-control or file-sharing ports in a short time. Backups and network tools do this; so does malware spreading.", "If you weren't running a backup or network tool, check which program did it in Apps and scan the computer.", "T1021"),
         "speed" => ("Internet speed", "Speed test results.", "If speeds are much lower than your plan, restart the router and test again with a cable.", ""),
         "scan" => ("Network scan", "Your network was scanned for devices.", "Nothing to do.", ""),
@@ -563,27 +565,26 @@ pub struct Settings {
     pub muted: Vec<String>,
     /// Alert when a device hasn't been seen for this many hours (0 = off)
     pub departed_hours: u32,
-    /// Look for a new version on GitHub when the app starts (published copies only)
+    /// Look for a new version on GitHub at start and every 12 hours (published copies only)
     pub check_updates: bool,
+    /// A version the person chose to skip (no pop-up for it)
+    pub skip_update: String,
+    /// The newest version a system notification was already shown for
+    pub update_notified: String,
+    /// The one-time "add to the Start menu" offer was answered
+    pub shortcut_offered: bool,
     /// Closing the window keeps HomeNet Watch watching in the background
     pub keep_running: bool,
     /// Pop-up notifications on this computer when the window isn't in front
     pub notify_desktop: bool,
-    /// Phone and email alerts from this level up: 1 = warnings, 2 = critical only
+    /// Phone alerts from this level up: 1 = warnings, 2 = critical only
     pub remote_min: u8,
-    /// Quiet hours also hold back phone and email alerts
+    /// Quiet hours also hold back phone alerts
     pub quiet_remote: bool,
     pub ntfy_enabled: bool,
     pub ntfy_server: String,
     pub ntfy_topic: String,
-    pub email_enabled: bool,
-    pub smtp_host: String,
-    pub smtp_port: u16,
-    pub smtp_user: String,
-    #[serde(with = "crate::secret")]
-    pub smtp_pass: String,
-    pub email_from: String,
-    pub email_to: String,
+    // (Email alerts were removed in 0.8: older settings files may still name them; they're ignored and dropped on the next save.)
     /// Only routers, the internet, NAS boxes and network gear raise "slow" alerts
     pub slow_important_only: bool,
     /// Network map grouping: 0 none, 1 by type, 2 by room
@@ -631,6 +632,9 @@ impl Default for Settings {
             muted: vec![],
             departed_hours: 24,
             check_updates: true,
+            skip_update: String::new(),
+            update_notified: String::new(),
+            shortcut_offered: false,
             keep_running: true,
             notify_desktop: true,
             remote_min: 2,
@@ -638,13 +642,6 @@ impl Default for Settings {
             ntfy_enabled: false,
             ntfy_server: "https://ntfy.sh".into(),
             ntfy_topic: String::new(),
-            email_enabled: false,
-            smtp_host: String::new(),
-            smtp_port: 587,
-            smtp_user: String::new(),
-            smtp_pass: String::new(),
-            email_from: String::new(),
-            email_to: String::new(),
             slow_important_only: true,
             map_group: 0,
         }

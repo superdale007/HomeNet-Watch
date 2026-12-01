@@ -1,5 +1,5 @@
 //! Settings → Checkup: one place to try the things only a person can confirm
-//! (icon by the clock, starting with the computer, phone and email alerts,
+//! (icon by the clock, starting with the computer, phone alerts,
 //! SNMP v3 sign-in, and a GitHub release for in-app updates), with plain results.
 
 use super::*;
@@ -14,7 +14,7 @@ pub(crate) struct CheckResult {
 
 pub(crate) type Checks = Arc<Mutex<HashMap<String, CheckResult>>>;
 
-fn start(checks: &Checks, key: &str, work: impl FnOnce() -> Result<String, String> + Send + 'static, ctx: egui::Context) {
+pub(crate) fn start(checks: &Checks, key: &str, work: impl FnOnce() -> Result<String, String> + Send + 'static, ctx: egui::Context) {
     let key = key.to_string();
     checks.lock().unwrap().insert(key.clone(), CheckResult { running: true, ok: false, text: "Checking…".into() });
     let checks = checks.clone();
@@ -38,7 +38,7 @@ fn row_head(ui: &mut Ui, title: &str, state: Option<bool>, status: &str) {
     });
 }
 
-fn show_result(ui: &mut Ui, checks: &Checks, key: &str) {
+pub(crate) fn show_result(ui: &mut Ui, checks: &Checks, key: &str) {
     if let Some(r) = checks.lock().unwrap().get(key).cloned() {
         ui.horizontal_wrapped(|ui| {
             if r.running {
@@ -86,7 +86,11 @@ impl App {
                 #[cfg(any(windows, target_os = "macos"))]
                 {
                     let ok = self.tray.is_some();
-                    row_head(ui, "Icon by the clock", Some(ok), if ok { "It's there." } else { "It couldn't be created on this computer." });
+                    if self.screenshot.is_some() && !ok {
+                        row_head(ui, "Icon by the clock", None, "(not created in test pictures)");
+                    } else {
+                        row_head(ui, "Icon by the clock", Some(ok), if ok { "It's there." } else { "It couldn't be created on this computer." });
+                    }
                     if ok {
                         ui.label(
                             RichText::new(if cfg!(windows) {
@@ -145,26 +149,20 @@ impl App {
                 // 3. Phone
                 if s.settings.ntfy_enabled && !s.settings.ntfy_topic.trim().is_empty() {
                     row_head(ui, "Phone alerts (ntfy)", Some(true), &format!("Topic {}", s.settings.ntfy_topic.trim()));
-                    if ui.button("Send a test to my phone").clicked() {
-                        let st = s.settings.clone();
-                        start(&checks, "ntfy", move || crate::notify::send_ntfy(&st, "HomeNet Watch test", "If you can read this, alerts will reach your phone.", Severity::Info).map(|_| "Sent. It should appear on your phone within a few seconds; if it doesn't, check the topic in the ntfy app matches exactly.".into()), ctx.clone());
-                    }
+                    ui.label(
+                        RichText::new("Use \"Send a test and check it\" in Phone alerts further down: it also asks ntfy's server whether the message arrived, and has a QR code for subscribing on your phone.")
+                            .size(12.5)
+                            .color(MUTED),
+                    );
                     show_result(ui, &checks, "ntfy");
-                } else {
-                    row_head(ui, "Phone alerts (ntfy)", None, "Not set up yet: see Phone & email alerts further down.");
-                }
-                ui.add_space(10.0);
-
-                // 4. Email
-                if s.settings.email_enabled {
-                    row_head(ui, "Email alerts", Some(true), &format!("To {}", if s.settings.email_to.trim().is_empty() { "(nobody yet)" } else { s.settings.email_to.trim() }));
-                    if ui.button("Send a test email").clicked() {
-                        let st = s.settings.clone();
-                        start(&checks, "email", move || crate::notify::send_email(&st, "HomeNet Watch test", "If you can read this, alerts will reach you by email.").map(|_| "Sent. Check your inbox (and the spam folder the first time).".into()), ctx.clone());
+                    if ui.button("Go to Phone alerts").clicked() {
+                        self.scroll_to_phone = 4;
                     }
-                    show_result(ui, &checks, "email");
                 } else {
-                    row_head(ui, "Email alerts", None, "Not set up yet: see Phone & email alerts further down.");
+                    row_head(ui, "Phone alerts (ntfy)", None, "Not set up yet.");
+                    if ui.button("Set up phone alerts").clicked() {
+                        self.scroll_to_phone = 4;
+                    }
                 }
                 ui.add_space(10.0);
 

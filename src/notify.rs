@@ -1,5 +1,5 @@
 //! Sending alerts out of the app: desktop notifications (when the window isn't
-//! in front), phone push through ntfy, and email through your mail provider.
+//! in front) and phone push through ntfy.
 
 use crate::model::{alert_info, Event, Settings, Severity, Shared};
 use std::sync::{Arc, Mutex};
@@ -42,13 +42,13 @@ pub fn start(shared: Arc<Mutex<Shared>>) {
                 let (title, body) = summary(&desk);
                 crate::background::desktop_notify(&title, &body);
             }
-            // Phone / email: alerts at or above the chosen level
+            // Phone: alerts at or above the chosen level
             if quiet && settings.quiet_remote {
                 continue;
             }
             let min = settings.remote_min;
             let remote: Vec<&Event> = new.iter().filter(|e| severity_rank(e.severity) >= min).collect();
-            if remote.is_empty() || !(settings.ntfy_enabled || settings.email_enabled) {
+            if remote.is_empty() || !settings.ntfy_enabled {
                 continue;
             }
             // at most 20 messages an hour, so a bad night can't flood your phone
@@ -59,12 +59,7 @@ pub fn start(shared: Arc<Mutex<Shared>>) {
             sent_times.push(Instant::now());
             let (title, body) = summary(&remote);
             let worst = remote.iter().map(|e| e.severity).max_by_key(|s| severity_rank(*s)).unwrap_or(Severity::Warning);
-            if settings.ntfy_enabled {
-                let _ = send_ntfy(&settings, &title, &body, worst);
-            }
-            if settings.email_enabled {
-                let _ = send_email(&settings, &title, &format!("{}\n\n— HomeNet Watch by DDID", body));
-            }
+            let _ = send_ntfy(&settings, &title, &body, worst);
         }
     });
 }
@@ -111,67 +106,56 @@ pub fn send_ntfy(s: &Settings, title: &str, body: &str, sev: Severity) -> Result
     }
 }
 
-/// Email through your mail provider (SMTP with encryption), using the system's curl tool.
-pub fn send_email(s: &Settings, subject: &str, body: &str) -> Result<(), String> {
-    use std::io::Write;
-    if s.smtp_host.trim().is_empty() || s.email_to.trim().is_empty() {
-        return Err("Fill in the mail server and who to send to.".into());
-    }
-    let from = if s.email_from.trim().is_empty() { s.smtp_user.trim() } else { s.email_from.trim() };
-    if from.is_empty() {
-        return Err("Fill in the sending address.".into());
-    }
-    let host = s.smtp_host.trim();
-    // port 465: encrypted from the start; others (587): upgraded with STARTTLS
-    let url = if s.smtp_port == 465 { format!("smtps://{}:465", host) } else { format!("smtp://{}:{}", host, s.smtp_port) };
-    let date = chrono::Local::now().to_rfc2822();
-    let clean = |v: &str| v.replace(['\r', '\n'], " ");
-    let msg = format!(
-        "From: HomeNet Watch <{}>\r\nTo: {}\r\nSubject: {}\r\nDate: {}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{}\r\n",
-        clean(from),
-        clean(s.email_to.trim()),
-        clean(subject),
-        date,
-        body.replace('\n', "\r\n")
-    );
-    let mut cmd = std::process::Command::new("curl");
-    cmd.args(["-sS", "--ssl-reqd", "--max-time", "40", "--url", &url, "--mail-from", from]);
-    for to in s.email_to.split([',', ';']).map(str::trim).filter(|t| !t.is_empty()) {
-        cmd.args(["--mail-rcpt", to]);
-    }
-    if !s.smtp_user.trim().is_empty() {
-        cmd.args(["--user", &format!("{}:{}", s.smtp_user.trim(), s.smtp_pass)]);
-    }
-    cmd.args(["-T", "-"]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
-    let mut child = cmd.spawn().map_err(|_| "The curl tool wasn't found (it comes with Windows 10/11, macOS and most Linux).".to_string())?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(msg.as_bytes());
-    }
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        Err(if err.contains("67") || err.to_lowercase().contains("login denied") || err.contains("535") {
-            "The mail server refused the user name or password. Gmail, iCloud and Yahoo need an \"app password\", not your normal one.".into()
-        } else if err.is_empty() {
-            format!("Sending failed (curl exit {})", out.status.code().unwrap_or(-1))
-        } else {
-            format!("Sending failed: {}", err)
-        })
-    }
+/// A fresh, hard-to-guess ntfy topic name (anyone who knows it can read your alerts).
+/// Made of five everyday words (about 40 bits of randomness), so it's easy to type on a phone
+/// yet still not something anyone would guess.
+pub fn new_topic() -> String {
+    const WORDS: &[&str] = &[
+        "amber", "apple", "arrow", "aspen", "badge", "baker", "bamboo", "banjo", "basil", "beach", "beacon", "berry", "birch", "bison", "blaze", "bloom",
+        "bluff", "bolt", "brave", "brick", "brook", "brush", "cabin", "cactus", "camel", "canal", "candle", "canyon", "cargo", "cedar", "chalk", "charm",
+        "chess", "cider", "cliff", "clock", "cloud", "clover", "cobalt", "comet", "coral", "cotton", "crane", "creek", "crown", "cube", "dahlia", "daisy",
+        "delta", "denim", "desert", "dingo", "dove", "dragon", "drift", "drum", "dune", "eagle", "ember", "falcon", "fern", "fiddle", "field", "finch",
+        "fjord", "flame", "flint", "flute", "forest", "fossil", "fox", "frost", "galaxy", "garden", "garnet", "gecko", "ginger", "glacier", "globe", "goose",
+        "granite", "grape", "gravel", "grove", "gull", "harbor", "harp", "hawk", "hazel", "heron", "hickory", "hill", "honey", "hornet", "husky", "igloo",
+        "indigo", "iris", "island", "ivory", "jade", "jaguar", "jasper", "jelly", "jungle", "juniper", "kayak", "kelp", "kettle", "kiwi", "koala", "lagoon",
+        "lantern", "lark", "lava", "lemon", "lilac", "lily", "linen", "lion", "llama", "lotus", "lunar", "lynx", "magnet", "maple", "marble", "marsh",
+        "meadow", "melon", "mesa", "meteor", "mint", "mist", "moose", "moss", "nectar", "nickel", "noodle", "north", "nutmeg", "oak", "oasis", "ocean",
+        "olive", "onyx", "opal", "orbit", "orchid", "otter", "owl", "oyster", "paddle", "panda", "papaya", "parrot", "peach", "pebble", "pecan", "pepper",
+        "petal", "piano", "pine", "planet", "plum", "polar", "pond", "poppy", "prairie", "prism", "puffin", "quail", "quartz", "quill", "rabbit", "radar",
+        "raven", "reef", "ridge", "river", "robin", "rocket", "rose", "ruby", "saffron", "sage", "salmon", "sand", "sapphire", "satin", "shell", "sierra",
+        "silver", "slate", "sloth", "snow", "sonnet", "spark", "spruce", "squid", "star", "stone", "storm", "summit", "sun", "swan", "tango", "thistle",
+        "thunder", "tiger", "timber", "topaz", "torch", "trail", "tulip", "tundra", "turtle", "valley", "velvet", "violet", "vista", "walnut", "walrus",
+        "wave", "willow", "wind", "wolf", "wren", "yak", "yarrow", "zebra", "zephyr", "zinc", "acorn", "alpine", "anchor", "atlas", "aurora", "avocado",
+        "bay", "bell", "blossom", "bramble", "breeze", "canopy", "caramel", "cello", "cherry", "cocoa", "copper", "cove", "crystal", "cypress",
+    ];
+    let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(7);
+    let h = crate::sha256::hex(format!("{}{:?}{}", seed, std::thread::current().id(), std::process::id()).as_bytes());
+    let bytes: Vec<u8> = (0..5).map(|i| u8::from_str_radix(&h[i * 2..i * 2 + 2], 16).unwrap_or(0)).collect();
+    let words: Vec<&str> = bytes.iter().map(|b| WORDS[*b as usize % WORDS.len()]).collect();
+    format!("homenet-{}", words.join("-"))
 }
 
-/// A fresh, hard-to-guess ntfy topic name (anyone who knows it can read your alerts).
-pub fn new_topic() -> String {
-    let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(7);
-    let h = crate::sha256::hex(format!("{}{:?}", seed, std::thread::current().id()).as_bytes());
-    format!("homenet-{}", &h[..14])
+/// Ask the ntfy server what arrived on the topic in the last `minutes`.
+/// Ok(count) means the server holds that many messages for this exact topic.
+pub fn check_delivery(s: &Settings, minutes: u32) -> Result<usize, String> {
+    let topic = s.ntfy_topic.trim();
+    if topic.is_empty() {
+        return Err("Choose a topic name first.".into());
+    }
+    let server = s.ntfy_server.trim().trim_end_matches('/');
+    let server = if server.is_empty() { "https://ntfy.sh" } else { server };
+    let r = crate::web::get(&format!("{}/{}/json?poll=1&since={}m", server, topic, minutes), 15000)?;
+    if r.status != 200 {
+        return Err(format!("ntfy answered with status {}", r.status));
+    }
+    Ok(String::from_utf8_lossy(&r.body).lines().filter(|l| l.contains("\"event\":\"message\"")).count())
+}
+
+/// Web page for the topic (scan it with a phone: it shows the messages and lets you copy the topic).
+pub fn topic_link(s: &Settings) -> String {
+    let server = s.ntfy_server.trim().trim_end_matches('/');
+    let server = if server.is_empty() { "https://ntfy.sh" } else { server };
+    format!("{}/{}", server, s.ntfy_topic.trim())
 }
 
 #[cfg(test)]
@@ -187,17 +171,29 @@ mod tests {
         let r = send_ntfy(&s, "HomeNet Watch test", "Test message from the HomeNet Watch build checks.", Severity::Info);
         println!("{:?}", r);
         assert!(r.is_ok());
+        // and the delivery check sees it on that exact topic, but not on another
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        let seen = check_delivery(&s, 5);
+        println!("delivered: {:?}", seen);
+        assert!(matches!(seen, Ok(n) if n >= 1));
+        let mut other = s.clone();
+        other.ntfy_topic.push_str("-x");
+        assert_eq!(check_delivery(&other, 5), Ok(0));
     }
 
     #[test]
-    fn topic_names_are_unguessable_looking() {
+    fn topic_names_are_five_words() {
         let a = new_topic();
-        assert!(a.starts_with("homenet-") && a.len() == 22);
+        assert!(a.starts_with("homenet-"), "{}", a);
+        assert_eq!(a.split('-').count(), 6, "{}", a);
+        assert!(a.chars().all(|c| c.is_ascii_lowercase() || c == '-'), "{}", a);
     }
 
     #[test]
-    fn email_needs_settings() {
-        let s = Settings::default();
-        assert!(send_email(&s, "x", "y").is_err());
+    fn qr_link_is_the_topic_page() {
+        let mut s = Settings::default();
+        s.ntfy_topic = "homenet-a-b-c-d-e".into();
+        assert_eq!(topic_link(&s), "https://ntfy.sh/homenet-a-b-c-d-e");
     }
+
 }

@@ -12,12 +12,26 @@ pub(super) const SITE_URL: &str = "https://daledumbsitdown.com";
 /// Version history shown under "What's new" (newest first).
 const CHANGES: &[(&str, &[&str])] = &[
     (
+        "0.9",
+        &[
+            "Update pop-ups: a window (and a system notification when HomeNet Watch is in the background) when a new version is ready, with Install now, Remind me later and Skip this version",
+            "Checks for updates every 12 hours while running, not just at start",
+            "Start menu shortcut (Applications folder on Mac, app menu on Linux) so search finds HomeNet Watch; offered once, and in Settings",
+            "Lookups also read Windows' own lookup report, for Windows versions where the direct way returns nothing",
+            "Apps & sites: new Lookups tab showing the web addresses each program looked up (Windows, as administrator)",
+            "Destinations show the name programs asked for, and programs list the web addresses they used",
+            "New alert: data hidden in lookups (DNS tunnelling, MITRE T1071.004), also in Insights",
+        ],
+    ),
+    (
         "0.8",
         &[
             "MITRE ATT&CK details: technique name and the attacker's goal (tactic) on security alerts",
             "Alerts: new Security filter and Save as spreadsheet (with explanations and techniques)",
             "MITRE techniques in the weekly report and the alert Tuning tab",
-            "Settings Checkup: one-click tests for the tray icon, start with the computer, phone, email, SNMP v3 sign-in and your GitHub release",
+            "Settings Checkup: one-click tests for the tray icon, start with the computer, phone alerts, SNMP v3 sign-in and your GitHub release",
+            "Phone alerts: QR code to subscribe, five-word topics that are easy to type, and a check that the test reached ntfy",
+            "Email alerts removed for now: storing a mail password isn't worth the risk while phone alerts do the job",
         ],
     ),
     (
@@ -201,7 +215,7 @@ impl App {
                 }
                 if !repo.is_empty() {
                     let mut auto = s.settings.check_updates;
-                    if ui.checkbox(&mut auto, "Check for updates when HomeNet Watch starts").changed() {
+                    if ui.checkbox(&mut auto, "Check for updates automatically and tell me when one is ready").changed() {
                         s.settings.check_updates = auto;
                         s.dirty = true;
                     }
@@ -235,7 +249,6 @@ impl App {
                     "• Web page and DNS checks you set up yourself.",
                     "• Updates: published copies ask api.github.com for the newest version (you can turn this off below).",
                     "• Phone alerts, only if you turn them on: the alert text goes through ntfy.sh (or your own ntfy server).",
-                    "• Email alerts, only if you turn them on: sent through your own mail provider.",
                 ] {
                     ui.label(RichText::new(line).color(MUTED));
                 }

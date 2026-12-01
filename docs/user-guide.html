@@ -56,7 +56,7 @@
   <a class="sub" href="#settings">Settings</a>
   <a class="sub" href="#about">About</a>
   <a href="#background">Running in the background</a>
-  <a href="#away">Alerts on your phone or email</a>
+  <a href="#away">Alerts on your phone</a>
   <a href="#nas">Setting up your NAS</a>
   <a href="#alert-types">Alert types explained</a>
   <a href="#backup">Backup, restore, new computer</a>
@@ -89,6 +89,9 @@
 HomeNet Watch isn't code-signed yet, so the first time you open it Windows may show a blue warning: click <b>More info → Run anyway</b>. On a Mac, right-click → <b>Open</b>, or go to <b>System Settings → Privacy &amp; Security</b> and click <b>Open Anyway</b>. You only need to do this once.</div>
 <div class="tip"><b>Tip: keep it out of Program Files</b>
 If the program sits in a folder of your own, it can update itself with one click. In protected folders like <i>Program Files</i> it can't replace its own file, so you'd download updates by hand.</div>
+<h3>Finding it in the Start menu and Windows search</h3>
+<p>HomeNet Watch runs straight from its program file; there's no installer. The first time you open it, it offers to <span class="k">Add to the Start menu</span>. That creates a normal shortcut (with the HomeNet Watch icon), so typing "HomeNet" in Windows search finds it. On a Mac it adds HomeNet Watch to your <b>Applications</b> folder (Launchpad and Spotlight); on Linux, to your app menu. No administrator rights are needed.</p>
+<p>You can add or remove it any time in <b>Settings → Running in the background</b>. If you move the program file later, untick and tick that option again so the shortcut points to the new place.</p>
 
 <h2 id="first">First start</h2>
 <ol>
@@ -141,12 +144,13 @@ Closing the window hides HomeNet Watch; it keeps checking and alerting. On Windo
 <p class="muted">History is recorded while HomeNet Watch is open and kept for 14 days.</p>
 
 <h3 id="apps">Apps &amp; sites</h3>
-<p>Which programs on this computer use the internet, and where they connect. Four tabs:</p>
+<p>Which programs on this computer use the internet, and where they connect. Five tabs:</p>
 <ul>
   <li><b>Programs:</b> each program with its <b>trust</b> status (signed by its maker, part of the operating system, not signed, or trusted by you), how many connections are open now, today and in total, and the data it used.</li>
   <li><b>Destinations:</b> every internet place contacted, with its name, <b>category</b> (Advertising, Analytics, Content delivery, Updates, Cloud, Social, Streaming, Gaming), country, programs and ports.</li>
   <li><b>Countries:</b> a world map of where traffic goes (turn on country lookup first; see <a href="#privacy">Privacy</a>). <b>Click a country</b> (a dot on the map or its name below) to see which programs connect there, how many connections they make and which places they reach.</li>
   <li><b>Connections now:</b> live list of open connections.</li>
+  <li><b>Lookups:</b> the web addresses (like <code>www.example.com</code>) this computer looked up, which programs used each one, and what they point to. Names that look like <b>data hidden in lookups</b> are shown in red at the top. On Windows this needs <span class="k">Restart as administrator</span> (the same switch as data per program); Mac and Linux don't offer a readable lookup list yet. Browsers using "secure DNS" skip the list, so their names may be missing.</li>
 </ul>
 <p>Click any program or destination for its details. For a program you'll see where it lives, what started it, who signed it, its <b>fingerprint (SHA-256)</b> and the places it connects to. <span class="k">Trust this version</span> remembers the fingerprint: if the program file ever changes (for example it's tampered with), you get an alert. After a normal update, simply trust the new version.</p>
 <div class="note"><b>Data per program</b>
@@ -189,7 +193,7 @@ Pause big downloads and streaming first. For your connection's full speed, test 
 <ul>
   <li><b>Icon by the clock:</b> whether it's there, and <span class="k">Hide the window now</span> so you can practise bringing it back.</li>
   <li><b>Start with the computer:</b> on or off, and if it points at an older or moved copy of HomeNet Watch, <span class="k">Fix it</span>.</li>
-  <li><b>Phone and email alerts:</b> <span class="k">Send a test</span> buttons.</li>
+  <li><b>Phone alerts:</b> whether they're set up; the test with a delivery check is in <i>Phone alerts</i>.</li>
   <li><b>Secure NAS stats (SNMP v3):</b> <span class="k">Test sign-in now</span> for each NAS using v3, or step-by-step Synology instructions if none does yet. The same button is in the NAS's details panel.</li>
   <li><b>In-app updates:</b> whether this copy can update itself, and <span class="k">Check the latest release</span>: type your repository (owner/name) to confirm the newest GitHub release has the Windows, Mac and Linux files, the fingerprints and the user guide.</li>
 </ul>
@@ -199,7 +203,7 @@ Pause big downloads and streaming first. For your connection's full speed, test 
   <tr><td>Alerts</td><td>When a device counts as slow (default 150 ms, judged over 3 checks in a row), whether slow alerts are only for the router, internet, NAS and network gear (default on), how many missed checks mean offline (default 2), and alerts for new devices. <span class="k">Apply these quieter defaults to all my devices</span> resets each device's "Alert me" switch to the default for its type.</td></tr>
   <tr><td>When something goes wrong</td><td>Warning sound, flashing the taskbar/Dock icon, pop-up notifications when the window isn't in front, and <b>quiet hours</b> (no sound, flashing or pop-ups, for example 22:00–07:00).</td></tr>
   <tr><td>Running in the background</td><td>Keep watching when the window is closed, start with the computer, and <span class="k">Quit HomeNet Watch now</span>. See <a href="#background">below</a>.</td></tr>
-  <tr><td>Phone &amp; email alerts</td><td>Send critical alerts (or warnings too) to your phone through ntfy and/or by email. See <a href="#away">below</a>.</td></tr>
+  <tr><td>Phone alerts</td><td>Send critical alerts (or warnings too) to your phone through the free ntfy app, with a QR code to subscribe and a delivery check. See <a href="#away">below</a>.</td></tr>
   <tr><td>NAS &amp; system stats</td><td>How often stats are read, and warning limits: volume fullness (90%), disk temperature (60 °C), the NAS's own temperature (70 °C) and processor load (90%).</td></tr>
   <tr><td>Finding devices</td><td>Which addresses to scan (normally your whole home network), how often to look for new devices (default every 6 hours), and <span class="k">Scan now</span>.</td></tr>
   <tr><td>Internet destinations &amp; devices</td><td>Country lookup on/off, and after how many hours a missing device is reported (default 24).</td></tr>
@@ -222,24 +226,20 @@ Pause big downloads and streaming first. For your connection's full speed, test 
   <li><b>Quitting for real:</b> use <i>Quit</i> on the icon by the clock, or Settings → <span class="k">Quit HomeNet Watch now</span>.</li>
 </ul>
 
-<h2 id="away">Alerts on your phone or by email</h2>
-<p>Settings → <b>Phone &amp; email alerts</b>. Choose whether to send <i>critical alerts only</i> (something went offline, a disk failed, router impersonation…) or <i>warnings too</i>, and whether quiet hours hold them back. At most 20 messages an hour are sent, and several alerts at once are combined into one message. Your computer sends them, so HomeNet Watch needs to be running (it can be in the background).</p>
-<h3>Phone notifications with ntfy (free)</h3>
+<h2 id="away">Alerts on your phone</h2>
+<p>Settings → <b>Phone alerts</b>. Choose whether to send <i>critical alerts only</i> (something went offline, a disk failed, router impersonation…) or <i>warnings too</i>, and whether quiet hours hold them back. At most 20 messages an hour are sent, and several alerts at once are combined into one message. Your computer sends them, so HomeNet Watch needs to be running (it can be in the background).</p>
+<h3>Setting up the free ntfy app</h3>
 <ol>
-  <li>Install the free <b>ntfy</b> app on your phone (Google Play, F-Droid or the App Store).</li>
-  <li>In HomeNet Watch tick <i>Send alerts to my phone</i>. A hard-to-guess <b>topic</b> name is filled in for you; click <span class="k">Copy</span>.</li>
-  <li>In the ntfy app tap <b>+</b> (Subscribe to topic), paste the topic name and keep the server as <code>ntfy.sh</code>.</li>
-  <li>Click <span class="k">Send a test to my phone</span>; a notification should arrive within seconds.</li>
+  <li>Install the free <b>ntfy</b> app on your phone (App Store, Google Play or F-Droid). On iPhone, allow notifications when it asks.</li>
+  <li>In HomeNet Watch tick <i>Send alerts to my phone</i>. A <b>topic</b> made of five everyday words (like <code>homenet-maple-otter-comet-lilac-harbor</code>) is filled in for you.</li>
+  <li>In the ntfy app tap <b>+</b> (Subscribe to topic), type the topic <b>exactly</b> as shown, and keep the server as <code>ntfy.sh</code>. Or scan the <b>QR code</b> next to the topic with your phone's camera: it opens your alerts page, where you can see the messages and copy the topic.</li>
+  <li>Click <span class="k">Send a test and check it</span>. HomeNet Watch sends a test, then asks ntfy's server whether it arrived on your topic, and tells you the result.</li>
 </ol>
+<div class="note"><b>The test arrived at ntfy but not on my phone?</b>
+Then the phone is subscribed to a slightly different topic. Compare the spelling letter by letter, or remove the subscription in the ntfy app and subscribe again by scanning the QR code. Older, random-looking topics are hard to type: click <span class="k">New easy-to-type topic</span> and subscribe to the new one.</div>
 <div class="warn"><b>Keep the topic private</b>
-Anyone who knows the topic name can read your alerts, so treat it like a password. Click <span class="k">New</span> for a fresh one at any time (then subscribe to the new name). If you run your own ntfy server, put its address in <i>Server</i>.</div>
-<h3>Email</h3>
-<ol>
-  <li>Tick <i>Send alerts by email</i> and click <b>Gmail</b>, <b>iCloud</b> or <b>Yahoo</b> to fill in the mail server, or type your provider's (usually port 587, or 465).</li>
-  <li>Enter your email address as the user name, and an <b>app password</b>. Gmail, iCloud and Yahoo don't accept your normal password here: create an app password in your account's security settings (Google: <i>Security → 2-Step Verification → App passwords</i>; Apple: <i>account.apple.com → App-Specific Passwords</i>; Yahoo: <i>Account security → Generate app password</i>).</li>
-  <li>Fill in <i>Send to</i> (several addresses: separate them with commas) and click <span class="k">Send a test email</span>.</li>
-</ol>
-<p class="muted">The connection to your mail server is always encrypted. On Windows the password is saved encrypted for your Windows account; it is never included in backups.</p>
+Anyone who knows the topic name can read your alerts, so treat it like a password. If you run your own ntfy server, put its address in <i>Server</i>.</div>
+<p class="muted">Email alerts were removed in version 0.8: they needed your mail password stored on this computer, and phone alerts do the same job without that risk.</p>
 
 <h2 id="nas">Setting up your NAS</h2>
 <p>NAS boxes share their stats through <b>SNMP</b>, which is usually switched off. Turn it on in the NAS first:</p>
@@ -275,6 +275,7 @@ On Windows, SNMP v3 passwords are saved encrypted for your Windows account. On M
   <tr><td>Storage or system stats</td><td>A disk, storage pool, full volume or temperature problem on your NAS.</td><td>See Performance; replace failing disks soon and keep a backup.</td></tr>
   <tr><td>Trusted program changed</td><td>A program you trusted has a different fingerprint.</td><td>If it just updated, trust the new version; if not, scan for malware.</td></tr>
   <tr><td>Regular check-ins</td><td>A program contacts the same place at very regular times.</td><td>Normal for updaters and chat apps; look up programs you don't recognise.</td></tr>
+  <tr><td>Data hidden in lookups</td><td>A program looked up many long, random-looking names under one site in a short time, a way to sneak data out or take commands past firewalls ("DNS tunnelling").</td><td>See Apps &amp; sites, Lookups, for the program. Some security products do this harmlessly; if you don't recognise it, disconnect and scan for malware.</td></tr>
   <tr><td>Reaching many home devices</td><td>This computer contacted many home devices on remote-control or file-sharing ports in a short time.</td><td>Expected during backups or network tools; otherwise check which program did it.</td></tr>
 </table>
 
@@ -288,7 +289,7 @@ On Windows, SNMP v3 passwords are saved encrypted for your Windows account. On M
 
 <h2 id="updates">Updates</h2>
 <p>Go to <b>About → Check for updates</b>. If a new version is available you'll see what's new and a <span class="k">Download and install</span> button. HomeNet Watch downloads it, checks its fingerprint against the published one (and refuses anything that doesn't match), swaps it in, and offers <span class="k">Restart now</span>. Your devices, settings and history are kept.</p>
-<p>It also checks quietly when it starts; you can turn that off in About.</p>
+<p>It also checks by itself when it starts and every 12 hours while it runs. When a new version is ready, a window pops up with what's new and three choices: <span class="k">Install now</span>, <span class="k">Remind me later</span> (asks again at the next start or in 12 hours) and <span class="k">Skip this version</span> (no more pop-ups for that version; you can still install it from About). If HomeNet Watch is running in the background, you also get one system notification per new version. To turn automatic checks off, untick <i>Check for updates automatically</i> in About.</p>
 
 <h2 id="privacy">Privacy</h2>
 <p>Everything HomeNet Watch records stays on your computer. It only contacts the internet for:</p>
@@ -297,9 +298,9 @@ On Windows, SNMP v3 passwords are saved encrypted for your Windows account. On M
   <li><b>Speed tests:</b> only when you press Start (<code>speed.cloudflare.com</code>).</li>
   <li><b>Countries on the world map:</b> only if you turn it on. Internet addresses (never your home devices, never content) are sent to <code>ip-api.com</code>.</li>
   <li><b>Checks you set up yourself</b> (web pages, DNS).</li>
+  <li><b>Lookups</b> are read from the list Windows already keeps on this computer. HomeNet Watch never sends extra lookups and nothing is uploaded.</li>
   <li><b>Updates:</b> asks <code>api.github.com</code> for the newest version (can be turned off).</li>
   <li><b>Phone alerts</b> (only if you turn them on): the alert text goes through <code>ntfy.sh</code>, or your own ntfy server.</li>
-  <li><b>Email alerts</b> (only if you turn them on): sent through your own mail provider.</li>
 </ul>
 
 <h2 id="trouble">Troubleshooting</h2>
@@ -313,6 +314,8 @@ On Windows, SNMP v3 passwords are saved encrypted for your Windows account. On M
 <p>Make sure SNMP is switched on in the NAS, the version matches, and the community or v3 user and passwords are exactly the same in both places. Some NAS firewalls block SNMP (UDP port 161); allow it for your home network.</p>
 <h3>The Data column in Apps &amp; sites is empty</h3>
 <p>On Windows use <span class="k">Restart as administrator</span>. On Mac and Linux only connection counts are available for now.</p>
+<h3>The Lookups tab says it needs administrator rights</h3>
+<p>Windows 11 only shows its list of recent lookups to administrators. Use <span class="k">Restart as administrator</span>; what was seen earlier stays in the list.</p>
 <h3>Update says the program is in a protected folder</h3>
 <p>Move HomeNet Watch to a folder of your own (for example in Documents), or download the new version from the release page.</p>
 <h3>The speed test is slower than my plan</h3>
@@ -320,9 +323,7 @@ On Windows, SNMP v3 passwords are saved encrypted for your Windows account. On M
 <h3>Where did the window go?</h3>
 <p>Closing it hides it while HomeNet Watch keeps watching. Click its icon by the clock (Windows: look behind the <b>^</b> arrow), or simply start HomeNet Watch again.</p>
 <h3>Phone alerts don't arrive</h3>
-<p>Check that the topic in the ntfy app is exactly the same as in Settings, press <span class="k">Send a test to my phone</span>, and make sure your phone allows notifications from ntfy. Remember only critical alerts are sent unless you chose <i>warnings too</i>.</p>
-<h3>The test email fails</h3>
-<p>"Refused the user name or password" almost always means an app password is needed instead of your normal one. Also check the server and port (587 or 465) match your provider's instructions.</p>
+<p>Press <span class="k">Send a test and check it</span> in Settings → Phone alerts. If it says ntfy's server has the message, the problem is on the phone: it's subscribed to a different topic (compare the spelling, or subscribe again by scanning the QR code), or notifications for ntfy are turned off in the phone's settings. Remember only critical alerts are sent unless you chose <i>warnings too</i>.</p>
 <h3>Starting over</h3>
 <p>Settings → <i>Your data</i> → <span class="k">Forget all devices and history</span>. Make a backup first if you might want anything back.</p>
 

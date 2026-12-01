@@ -2,10 +2,10 @@
 //! connect, countries on a world map, live connections, and details panels.
 
 use super::*;
-use crate::traffic::{bytes, day_key, AppStat, Host};
+use crate::traffic::{bytes, day_key, AppStat, DnsStatus, Domain, Host};
 use crate::trust::SigStatus;
 
-const TABS: [&str; 4] = ["Programs", "Destinations", "Countries", "Connections now"];
+const TABS: [&str; 5] = ["Programs", "Destinations", "Countries", "Connections now", "Lookups"];
 
 fn cat_color(c: &str) -> Color32 {
     match c {
@@ -44,7 +44,8 @@ pub(super) fn trust_chip(a: &AppStat) -> (&'static str, Color32) {
 }
 
 fn host_label(h: &Host) -> String {
-    h.name.clone().unwrap_or_else(|| h.ip.clone())
+    // The name a program actually asked for is the most useful; else the address's own name.
+    h.dns_names.first().cloned().or_else(|| h.name.clone()).unwrap_or_else(|| h.ip.clone())
 }
 
 impl App {
@@ -95,7 +96,8 @@ impl App {
             0 => self.apps_programs(ui, s),
             1 => self.apps_hosts(ui, s),
             2 => self.apps_countries(ui, s),
-            _ => self.apps_live(ui, s),
+            3 => self.apps_live(ui, s),
+            _ => self.apps_lookups(ui, s),
         }
     }
 
@@ -144,7 +146,7 @@ impl App {
             .saved
             .hosts
             .values()
-            .filter(|h| q.is_empty() || h.ip.contains(&q) || h.name.as_deref().unwrap_or("").to_lowercase().contains(&q) || h.category.to_lowercase().contains(&q) || h.country.as_deref().unwrap_or("").to_lowercase().contains(&q))
+            .filter(|h| q.is_empty() || h.ip.contains(&q) || h.name.as_deref().unwrap_or("").to_lowercase().contains(&q) || h.dns_names.iter().any(|n| n.contains(&q)) || h.category.to_lowercase().contains(&q) || h.country.as_deref().unwrap_or("").to_lowercase().contains(&q))
             .collect();
         hosts.sort_by(|a, b| b.last_seen.cmp(&a.last_seen));
         let show_bytes = hosts.iter().any(|h| h.rx + h.tx > 0);
@@ -405,11 +407,96 @@ impl App {
         }
     }
 
+    /// Web addresses this computer looked up, which programs used them, and anything that looks like hidden data.
+    fn apps_lookups(&mut self, ui: &mut Ui, s: &mut Shared) {
+        match s.traffic.dns_status {
+            DnsStatus::NeedsAdmin if s.traffic.saved.domains.is_empty() => {
+                flow_card(ui, "WEB ADDRESSES LOOKED UP", |ui| {
+                    ui.label("Before a program connects anywhere, it asks for the address of a name like www.example.com. Seeing those names shows what each program is really talking to, and spots data hidden inside lookups (a trick some malware uses to sneak information out).");
+                    ui.add_space(6.0);
+                    ui.label(RichText::new("Windows only shows this list to administrators.").color(AMBER));
+                    #[cfg(windows)]
+                    if ui.button("Restart as administrator").on_hover_text("Also turns on data per program").clicked() && crate::util::restart_as_admin() {
+                        std::process::exit(0);
+                    }
+                });
+                return;
+            }
+            DnsStatus::Empty if s.traffic.saved.domains.is_empty() => {
+                flow_card(ui, "WEB ADDRESSES LOOKED UP", |ui| {
+                    ui.label("HomeNet Watch is running as administrator, but Windows' list of recent lookups is empty right now. It fills as programs look up web addresses: open a few websites and this page updates within 15 seconds.");
+                    ui.add_space(4.0);
+                    ui.label(RichText::new("If it stays empty, your computer may be set to use encrypted lookups everywhere, or security software may be handling lookups itself; those skip the list.").size(12.0).color(MUTED));
+                });
+                return;
+            }
+            DnsStatus::Unavailable if s.traffic.saved.domains.is_empty() => {
+                flow_card(ui, "WEB ADDRESSES LOOKED UP", |ui| {
+                    ui.label("This system doesn't keep a readable list of recent lookups, so HomeNet Watch can't show them here yet. Destinations still show the names their addresses publish.");
+                });
+                return;
+            }
+            DnsStatus::Starting if s.traffic.saved.domains.is_empty() => {
+                ui.label(RichText::new("Reading recent lookups...").color(MUTED));
+                return;
+            }
+            _ => {}
+        }
+        let q = self.apps_search.to_lowercase();
+        let t = now();
+        let mut ds: Vec<&Domain> = s.traffic.saved.domains.values().filter(|d| q.is_empty() || d.name.contains(&q) || d.apps.iter().any(|a| a.to_lowercase().contains(&q)) || d.category.to_lowercase().contains(&q)).collect();
+        ds.sort_by(|a, b| b.flagged.cmp(&a.flagged).then(b.last_seen.cmp(&a.last_seen)).then(a.name.cmp(&b.name)));
+        let flagged = ds.iter().filter(|d| d.flagged).count();
+        let today = ds.iter().filter(|d| t - d.last_seen < 86400).count();
+        ui.horizontal_wrapped(|ui| {
+            pill(ui, &format!("{} names", ds.len()), BLUE);
+            pill(ui, &format!("{} in the last day", today), GRAY);
+            if flagged > 0 {
+                pill(ui, &format!("{} look like hidden data", flagged), RED);
+            } else {
+                pill(ui, "No hidden data spotted", GREEN);
+            }
+        });
+        if s.traffic.dns_status == DnsStatus::NeedsAdmin {
+            ui.label(RichText::new("Showing what was seen earlier; restart as administrator to keep the list up to date.").size(11.5).color(AMBER));
+        }
+        ui.label(RichText::new("Programs that use encrypted lookups (\"secure DNS\" in some browsers) skip this list, so their names may not appear.").size(11.5).color(FAINT));
+        ui.add_space(6.0);
+        let cols: Vec<(&str, f32)> = vec![("Web address", 0.38), ("Category", 0.14), ("Programs", 0.26), ("First seen", 0.11), ("Last", 0.11)];
+        let mut click = None;
+        let sel = self.sel_domain.clone();
+        table(ui, &cols, ds.len(), |i, rect, p, xs| {
+            let d = ds[i];
+            let y = rect.center().y;
+            let clip = egui::Rect::from_min_max(rect.min, pos2(xs[1] - 8.0, rect.bottom()));
+            let shown: String = if d.name.chars().count() > 60 { format!("{}\u{2026}", d.name.chars().take(60).collect::<String>()) } else { d.name.clone() };
+            p.with_clip_rect(clip).text(pos2(xs[0], y - 8.0), Align2::LEFT_CENTER, shown, FontId::proportional(13.5), if d.flagged { RED } else { TEXT });
+            let sub = if d.flagged { "\u{26a0} looks like hidden data".to_string() } else { d.ips.iter().take(3).cloned().collect::<Vec<_>>().join(", ") };
+            p.with_clip_rect(clip).text(pos2(xs[0], y + 9.0), Align2::LEFT_CENTER, sub, FontId::proportional(10.5), if d.flagged { AMBER } else { FAINT });
+            let c = if d.category.is_empty() { "Other" } else { d.category.as_str() };
+            p.circle_filled(pos2(xs[1] + 4.0, y), 4.0, cat_color(c));
+            p.text(pos2(xs[1] + 14.0, y), Align2::LEFT_CENTER, c, FontId::proportional(12.5), TEXT);
+            p.with_clip_rect(egui::Rect::from_min_max(pos2(xs[2], rect.top()), pos2(xs[3] - 8.0, rect.bottom())))
+                .text(pos2(xs[2], y), Align2::LEFT_CENTER, if d.apps.is_empty() { "\u{2014}".to_string() } else { d.apps.join(", ") }, FontId::proportional(12.5), MUTED);
+            p.text(pos2(xs[3], y), Align2::LEFT_CENTER, ago(Some(d.first_seen)), FontId::proportional(12.0), MUTED);
+            p.text(pos2(xs[4], y), Align2::LEFT_CENTER, ago(Some(d.last_seen)), FontId::proportional(12.0), MUTED);
+        }, |i| click = Some(i), sel.as_ref().and_then(|k| ds.iter().position(|d| &d.name == k)));
+        if let Some(i) = click {
+            self.sel_domain = Some(ds[i].name.clone());
+            self.sel_app = None;
+            self.sel_host = None;
+        }
+        if ds.is_empty() {
+            ui.label(RichText::new("No lookups match.").color(MUTED));
+        }
+    }
+
     /// Right-hand details for a program or a destination.
     pub(super) fn app_detail(&mut self, ui: &mut Ui, s: &mut Shared) {
         let mut close = false;
         let mut goto_host: Option<String> = None;
         let mut goto_app: Option<String> = None;
+        let mut goto_domain: Option<String> = None;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
@@ -498,9 +585,96 @@ impl App {
                         ui.label(RichText::new(c).size(11.5).color(FAINT));
                     });
                 }
+                if !a.lookups.is_empty() {
+                    ui.add_space(10.0);
+                    section_title(ui, &format!("WEB ADDRESSES IT USED ({})", a.lookups.len()));
+                    for n in a.lookups.iter().rev().take(40) {
+                        let flagged = s.traffic.saved.domains.get(n).map(|d| d.flagged).unwrap_or(false);
+                        let shown: String = if n.chars().count() > 48 { format!("{}\u{2026}", n.chars().take(48).collect::<String>()) } else { n.clone() };
+                        if ui.link(RichText::new(shown).color(if flagged { RED } else { BLUE })).clicked() {
+                            goto_domain = Some(n.clone());
+                        }
+                    }
+                }
             } else if let Some(ip) = self.sel_host.clone() {
-                let Some(h) = s.traffic.saved.hosts.get(&ip).cloned() else {
+                self.host_detail(ui, s, &ip, &mut close, &mut goto_app);
+            } else if let Some(name) = self.sel_domain.clone() {
+                let Some(d) = s.traffic.saved.domains.get(&name).cloned() else {
                     close = true;
+                    return;
+                };
+                ui.add(egui::Label::new(RichText::new(&d.name).size(17.0).strong()).wrap());
+                let c = if d.category.is_empty() { "Other" } else { d.category.as_str() };
+                pill(ui, c, cat_color(c));
+                ui.label(RichText::new(crate::categories::describe(c)).size(12.0).color(MUTED));
+                if d.flagged {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new("\u{26a0} This name has a long, random-looking part, and many names like it went to the same site in a short time. That's how data can be hidden inside lookups to slip past firewalls. Some security and anti-virus products do this harmlessly; if you don't recognise the program, check it.").size(12.5).color(AMBER));
+                }
+                ui.add_space(8.0);
+                egui::Grid::new("dominfo").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                    let row = |ui: &mut Ui, k: &str, v: String| {
+                        ui.label(RichText::new(k).color(MUTED));
+                        ui.add(egui::Label::new(v).wrap());
+                        ui.end_row();
+                    };
+                    row(ui, "Site", crate::dnswatch::base_domain(&d.name));
+                    row(ui, "First looked up", fmt_time(d.first_seen));
+                    row(ui, "Last seen", ago(Some(d.last_seen)));
+                });
+                ui.add_space(10.0);
+                section_title(ui, "POINTS TO");
+                if d.ips.is_empty() {
+                    ui.label(RichText::new("No internet (IPv4) address recorded").size(12.0).color(FAINT));
+                }
+                for ip in &d.ips {
+                    if s.traffic.saved.hosts.contains_key(ip) {
+                        if ui.link(ip).clicked() {
+                            goto_host = Some(ip.clone());
+                        }
+                    } else {
+                        ui.label(RichText::new(ip).color(MUTED));
+                    }
+                }
+                ui.add_space(10.0);
+                section_title(ui, "PROGRAMS THAT USED IT");
+                if d.apps.is_empty() {
+                    ui.label(RichText::new("Not matched to a program yet (that happens when a program connects to one of the addresses above).").size(12.0).color(FAINT));
+                }
+                for name in &d.apps {
+                    let key = s.traffic.saved.apps.values().find(|a| &a.name == name).map(|a| a.key.clone());
+                    if ui.link(name).clicked() {
+                        goto_app = key;
+                    }
+                }
+            }
+        });
+        if close {
+            self.sel_app = None;
+            self.sel_host = None;
+            self.sel_domain = None;
+        }
+        if let Some(h) = goto_host {
+            self.sel_host = Some(h);
+            self.sel_app = None;
+        }
+        if let Some(a) = goto_app {
+            self.sel_app = Some(a);
+            self.sel_host = None;
+        }
+        if let Some(d) = goto_domain {
+            self.sel_domain = Some(d);
+            self.apps_tab = 4;
+            self.sel_app = None;
+            self.sel_host = None;
+        }
+    }
+
+    fn host_detail(&mut self, ui: &mut Ui, s: &mut Shared, ip: &str, close: &mut bool, goto_app: &mut Option<String>) {
+        {
+            {
+                let Some(h) = s.traffic.saved.hosts.get(ip).cloned() else {
+                    *close = true;
                     return;
                 };
                 ui.label(RichText::new(host_label(&h)).size(18.0).strong());
@@ -537,22 +711,21 @@ impl App {
                 for name in &h.apps {
                     let key = s.traffic.saved.apps.values().find(|a| &a.name == name).map(|a| a.key.clone());
                     if ui.link(name).clicked() {
-                        goto_app = key;
+                        *goto_app = key;
+                    }
+                }
+                if !h.dns_names.is_empty() {
+                    ui.add_space(10.0);
+                    section_title(ui, "LOOKED UP AS");
+                    for n in &h.dns_names {
+                        if ui.link(n).clicked() {
+                            self.sel_domain = Some(n.clone());
+                            self.apps_tab = 4;
+                            self.sel_host = None;
+                        }
                     }
                 }
             }
-        });
-        if close {
-            self.sel_app = None;
-            self.sel_host = None;
-        }
-        if let Some(h) = goto_host {
-            self.sel_host = Some(h);
-            self.sel_app = None;
-        }
-        if let Some(a) = goto_app {
-            self.sel_app = Some(a);
-            self.sel_host = None;
         }
     }
 }
