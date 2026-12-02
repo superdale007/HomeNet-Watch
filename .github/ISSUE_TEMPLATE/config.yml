@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: User guide
+    url: https://github.com/superdale007/HomeNet-Watch/wiki
+    about: How to use HomeNet Watch, plus troubleshooting tips.
+  - name: Report a security problem privately
+    url: https://github.com/superdale007/HomeNet-Watch/security/advisories/new
+    about: Please don't post security problems publicly. Use this private form instead.
