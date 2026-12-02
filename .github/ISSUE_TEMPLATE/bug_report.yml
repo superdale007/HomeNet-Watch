@@ -1,0 +1,48 @@
+name: Bug report
+description: Something isn't working right in HomeNet Watch
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping make HomeNet Watch better! A few quick questions help me fix things faster.
+        **Please don't post your outside (internet) IP address, passwords, or other private details.**
+  - type: dropdown
+    id: os
+    attributes:
+      label: Your computer
+      options:
+        - Windows
+        - Mac
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: HomeNet Watch version
+      description: You can find it under About.
+      placeholder: e.g. 0.9.0
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can I make it happen?
+      description: The steps you took, if you know them.
+      placeholder: |
+        1. Went to Devices
+        2. Clicked Scan network
+        3. ...
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots help a lot. Please cover up anything private first.
