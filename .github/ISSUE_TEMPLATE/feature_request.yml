@@ -1,0 +1,15 @@
+name: Idea or suggestion
+description: Suggest something new or a way to make HomeNet Watch better
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What's your idea?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help?
+      description: What problem would it solve for you?
