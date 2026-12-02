@@ -8,12 +8,21 @@ Got a Synology, QNAP, or UGREEN NAS? It'll watch your disks, temps, and storage 
 
 Everything stays on your computer. No accounts, no cloud, no nonsense. Just your network, explained in plain English.
 
+![Insights: what stands out, in plain words](docs/screenshots/insights.png)
+
 ## What it does
 
-- **Your home network:** finds every device, checks that it's online and how fast it answers, draws a network map, and alerts you when something drops off, slows down, or shows up for the first time.
-- **Your computer's internet use:** live and past upload/download, which programs connect where, countries on a world map, and who signed each program.
+- **Your home network:** finds every device, checks that it's online and how fast it answers, draws a network map (grouped by type or room), and alerts you when something drops off, slows down, or shows up for the first time.
+- **Your computer's internet use:** live and past upload/download, which programs connect where, which web addresses each program looked up, countries on a world map, and who signed each program.
+- **Security alerts:** plain-English explanations with MITRE ATT&CK details, including spotting data hidden in web address lookups (DNS tunnelling).
 - **Your NAS:** storage space, disk health, temperatures, processor, and traffic over SNMP.
-- **Extras:** plain-language insights, a speed test, weekly reports, and backup and restore.
+- **Always on watch:** keeps running by the clock when the window is closed, can start with your computer, and can send alerts to your phone.
+- **Extras:** plain-language insights, a speed test, weekly reports, a one-click Settings Checkup, backup and restore, and update pop-ups when a new version is ready.
+
+| | |
+|---|---|
+| ![Countries on a world map](docs/screenshots/countries.png) | ![Traffic now and over time](docs/screenshots/traffic.png) |
+| ![NAS performance](docs/screenshots/performance.png) | |
 
 ## Download
 
@@ -38,6 +47,9 @@ Everything HomeNet Watch records stays on your computer. It only contacts the in
 - Country lookup for the world map, only if you turn it on (ip-api.com). Only internet addresses are sent, never your home devices or any content.
 - Checks you set up yourself (web pages, DNS)
 - Update checks (api.github.com), which you can turn off
+- Phone alerts, only if you turn them on: the alert text goes through ntfy.sh, or your own ntfy server
+
+Web address lookups are read from the list Windows already keeps on your computer. HomeNet Watch never sends extra lookups, and nothing is uploaded.
 
 ## License
 
