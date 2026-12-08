@@ -55,6 +55,10 @@
   <a class="sub" href="#reports">Reports</a>
   <a class="sub" href="#settings">Settings</a>
   <a class="sub" href="#about">About</a>
+  <a href="#hours">Usual hours</a>
+  <a href="#wifi">Fake Wi-Fi (evil twins)</a>
+  <a href="#homeassistant">Home Assistant</a>
+  <a href="#lists">Lookup lists</a>
   <a href="#background">Running in the background</a>
   <a href="#away">Alerts on your phone</a>
   <a href="#nas">Setting up your NAS</a>
@@ -180,6 +184,17 @@ Pause big downloads and streaming first. For your connection's full speed, test 
 <p>Everything that happened, newest first. Filter by <b>All</b>, <b>Not seen yet</b>, <b>Critical</b> or <b>Security</b> (alerts linked to a known attacker technique). Click an alert to read <b>what it means</b>, <b>what you can do</b>, and for security alerts its <b>MITRE ATT&amp;CK</b> technique with its name and the attacker's goal (the "tactic"), for example <i>T1557.002 ARP Cache Poisoning (Credential Access, Collection)</i>. Click it to read more on attack.mitre.org. From there you can also open the device or <span class="k">Mute alerts like this</span>. <span class="k">Save as spreadsheet</span> exports every alert with its explanation and technique.</p>
 <p>When something critical happens (like a device going offline), a <b>red bar</b> appears across the top until you click <span class="k">View alerts</span> or <span class="k">Mark as seen</span>. HomeNet Watch can also play a sound and flash its taskbar/Dock icon (see Settings).</p>
 <p>The <b>Tuning</b> tab shows, for each type of alert, its MITRE ATT&amp;CK technique (if any), how many arrived in the last 30 days and how many you actually opened. Types you never open are good candidates to mute; muted alerts are still recorded, just hidden and silent.</p>
+<h4 id="rules">My rules: build your own alerts</h4>
+<p>In <b>Alerts → My rules</b>, click <span class="k">+ New rule</span> or start from one of the ideas. A rule reads like a sentence:</p>
+<ul>
+  <li><b>When</b> a device (or <i>any device</i>, any device of one type such as any tablet, or anything in a room you named)</li>
+  <li><b>is online</b>, <b>is offline for more than</b> some minutes, or <b>responds slower than</b> some milliseconds</li>
+  <li><b>Time</b> (optional): only between two hours, for example 10 p.m. and 6 a.m. Late-night windows belong to the evening they started, so 2 a.m. on Saturday counts as Friday night.</li>
+  <li><b>Days</b>: every day, weekdays, weekends, or school nights (Sunday to Thursday)</li>
+  <li><b>Alert as</b> Info, Warning or Critical, and optionally <b>also tell my phone</b>, which sends even during quiet hours (phone alerts must be turned on in Settings).</li>
+</ul>
+<p>Examples: "When the kids' tablet is online between 10 p.m. and 6 a.m. on school nights, tell my phone too"; "When the NAS is offline for more than 5 minutes" (Critical); "When Dad's phone is online" to know when he gets home.</p>
+<p>A rule alerts <b>once</b> when it comes true, then waits until it's no longer true (the device went offline, or the time window ended) before it can alert again. While you edit a rule it tells you whether it's true right now. Rules work even for devices whose normal alerts are switched off, and they're included in backups. Untick a rule to pause it.</p>
 
 <h3 id="reports">Reports</h3>
 <p>Availability of every device (how often it answered), average and worst response, outages and total time offline.</p>
@@ -213,6 +228,62 @@ Pause big downloads and streaming first. For your connection's full speed, test 
 
 <h3 id="about">About</h3>
 <p>Version and build date, <span class="k">Check for updates</span>, the <b>What's new</b> list, privacy details, the glossary, and ways to support DDID (PayPal @dalemeredith and Ko-fi ko-fi.com/superdale).</p>
+
+<h2 id="hours">Usual hours and unusual-time alerts</h2>
+<p>HomeNet Watch learns when each device is normally around. Open a device's details and look at <b>Usual hours</b>: a strip of 24 boxes, one per hour of the day, from midnight on the left. Brighter green means the device is around in that hour on more days. The gold outline marks the current hour; point at a box to see the numbers.</p>
+<p>After about a week of learning you get an <b>Active at an unusual time</b> alert when a device answers in an hour it almost never does (around on at most 1 day in 10, and rare in the hours either side too). Devices that are always on, like routers, smart plugs and NAS boxes, never trigger it. At most one alert per device every 6 hours.</p>
+<ul>
+  <li><b>Gaps in watching don't count.</b> Hours when this computer was asleep or HomeNet Watch was closed stay grey and are never judged, so a computer that sleeps at night won't cause false alarms. For round-the-clock watching, keep HomeNet Watch running in the background.</li>
+  <li><b>New habits settle.</b> If a device starts being used at a new time regularly, it becomes "usual" within a few days.</li>
+  <li><b>Per device:</b> untick <i>Alert me when it's active at unusual times</i>, or click <span class="k">Forget its hours</span> to start learning again. To turn the alert off everywhere, mute it in Alerts → Tuning.</li>
+</ul>
+
+<h2 id="wifi">Fake copies of your Wi-Fi (evil twins)</h2>
+<p>A fake copy uses your Wi-Fi's name so phones and laptops join it instead of your router, letting someone nearby read what they send or collect passwords. The <b>Wi-Fi</b> page shows your Wi-Fi, the access points (radios) that carry it, and every network in range. It's checked every minute.</p>
+<ul>
+  <li><b>Computer on a cable?</b> It never joins your Wi-Fi, so tell it which network is yours: click <span class="k">This is my Wi-Fi</span> next to your network in the nearby list (pick each name your router uses, for example a separate 5 GHz name). The access points using that name at that moment are taken as yours.</li>
+  <li><b>Learning:</b> the network this computer joins (or you picked) is taken as yours. For the first 3 days every access point carrying its name is learned as yours (dual-band routers and mesh systems have several). Later, a second radio of a router you already trust is recognised automatically.</li>
+  <li><b>Yours or Unfamiliar:</b> each access point under <i>Your Wi-Fi</i> shows a green dot and "Yours", or a red dot and "Unfamiliar". Click <span class="k">It's mine</span> on an unfamiliar one you own, or <span class="k">Not mine</span> on one you don't recognise.</li>
+  <li><b>Fake copy with no password</b> (Critical): a network with your Wi-Fi's name but no password.</li>
+  <li><b>New access point using your name</b> (Warning): if you added a mesh unit or extender, click <span class="k">It's mine</span> on the Wi-Fi page.</li>
+  <li><b>Look-alike name</b> (Warning): for example "Maple-House" or "MapIe House" (capital I) next to "Maple House".</li>
+  <li><b>Connected through an unfamiliar access point</b> (Warning): this computer joined your Wi-Fi name through a radio you haven't marked as yours.</li>
+</ul>
+<p>If this computer joins a caf&eacute; or a friend's network, click <span class="k">Not my network</span> so it isn't treated as yours.</p>
+<div class="note"><b>What it needs</b>
+A computer with Wi-Fi switched on (it can still be on a cable). On Windows 11, Windows lists nearby networks to apps only when <b>Location</b> is on: Settings &rarr; Privacy &amp; security &rarr; Location, including <i>Let desktop apps access your location</i>. HomeNet Watch doesn't use your location. On Linux it uses NetworkManager (nmcli); on a Mac, recent macOS versions may hide access point addresses, so only open copies and look-alike names can be spotted there.</div>
+
+<h2 id="homeassistant">Home Assistant</h2>
+<p>HomeNet Watch can share what it knows with <b>Home Assistant</b>, so your smart home can act on it. It uses MQTT, Home Assistant's standard way for other programs to add devices, and everything appears by itself.</p>
+<h3>Setting it up</h3>
+<ol>
+  <li>In Home Assistant open <b>Settings → Add-ons → Add-on store</b>, install <b>Mosquitto broker</b> and start it.</li>
+  <li>Open <b>Settings → Devices &amp; services</b>. Home Assistant offers to set up <b>MQTT</b>: click <i>Configure</i>, then <i>Submit</i>.</li>
+  <li>Make a user for HomeNet Watch: <b>Settings → People → Users → Add user</b> (for example "homenet"). The Mosquitto add-on accepts Home Assistant users.</li>
+  <li>In HomeNet Watch open <b>Settings → Home Assistant</b>, type Home Assistant's address (for example <code>homeassistant.local</code>; if HomeNet Watch found it on your network, click its name), the user name and password, tick <i>Connect to Home Assistant</i> and click <span class="k">Test connection</span>.</li>
+  <li>Back in Home Assistant, <b>Settings → Devices &amp; services → MQTT</b> lists HomeNet Watch and your devices.</li>
+</ol>
+<h3>What appears in Home Assistant</h3>
+<ul>
+  <li><b>Every watched device</b>: an <i>Online</i> sensor (with address, hardware address, maker and room as details) and its response time. Phones, tablets and laptops are also <b>home / away trackers</b>, handy for "when Dad's phone gets home" automations. NAS boxes add processor, memory, temperature and how full each volume is.</li>
+  <li><b>HomeNet Watch</b> itself: Internet (connected or not), devices online and offline, alerts not seen yet, the last alert, the outside address, the latest speed test, a <b>Monitoring</b> switch, and <b>Scan network</b> and <b>Check all now</b> buttons.</li>
+  <li><b>Alert event</b> (<code>event.homenet_alert</code>): fires for every alert, with its level (info, warning, critical), type, device and message. Use it as an automation trigger, for example flash a light on a critical alert, or announce new devices on a speaker.</li>
+</ul>
+<p>Ideas: when <i>Internet</i> has been off for 5 minutes, switch the modem's smart plug off and on; when a NAS temperature rises, turn on a fan; when the kids' tablet tracker is home after 10 p.m., send a notification.</p>
+<div class="note"><b>Good to know</b>
+Everything stays on your home network. The MQTT connection isn't encrypted, which is normal at home. The password is stored encrypted for your Windows account (on Mac and Linux, in a settings file only you can read). Unticking <i>Connect to Home Assistant</i> removes HomeNet Watch's entities from Home Assistant; devices you remove or pause in HomeNet Watch disappear there too. While HomeNet Watch isn't running, its entities show as unavailable.</div>
+
+<h2 id="lists">Lookup lists</h2>
+<p>HomeNet Watch checks what it sees against lists that refresh themselves from the internet once a week (<b>Settings &rarr; Lookup lists</b>, where you can also click <span class="k">Update now</span>):</p>
+<ul>
+  <li><b>Known-bad addresses</b>: malware control servers (abuse.ch Feodo Tracker). A program connecting to one raises a <b>critical</b> alert.</li>
+  <li><b>Known-bad sites</b>: web addresses spreading malware (abuse.ch URLhaus, through the malware-filter project's free copy). A program looking one up raises a <b>critical</b> alert.</li>
+  <li><b>Phishing sites</b>: fake log-in pages (malware-filter's phishing list, from OpenPhish, PhishTank and others). Looking one up raises a <b>warning</b>.</li>
+  <li><b>Device makers</b>: turns hardware addresses into brand names (the Wireshark project's list), so more devices show who made them.</li>
+</ul>
+<p>Places on the malware or phishing lists show as <b>Known bad</b> (in red) in Apps &amp; sites. Site categories (advertising, streaming...) are built in and come with HomeNet Watch updates.</p>
+<div class="note"><b>Safety checks and undo</b>
+Each download gets a fingerprint (SHA-256, shown in the list) and is checked before it's used: it has to read properly, have a sensible number of entries, and not shrink to less than half of what you have. Anything that fails is held back and you keep your current version. The version before each update is kept: click <span class="k">Undo</span> to switch back (and again to switch forward).</div>
 
 <h2 id="background">Running in the background</h2>
 <p>HomeNet Watch only watches while it's running, so it's built to stay running quietly:</p>
@@ -266,14 +337,18 @@ On Windows, SNMP v3 passwords are saved encrypted for your Windows account. On M
   <tr><td>Slow responses</td><td>It keeps answering slower than your limit.</td><td>Move it closer to the router or look for something using lots of bandwidth.</td></tr>
   <tr><td>Service stopped</td><td>A service you watch (port, web page) stopped answering.</td><td>Check the device's settings or app.</td></tr>
   <tr><td>New device joined</td><td>Something new connected to your network.</td><td>Recognise it? Give it a name. If not, change your Wi-Fi password.</td></tr>
+  <tr><td>Active at an unusual time</td><td>A device answered at a time of day it almost never does (for example a tablet at 3 a.m.), judged against the hours HomeNet Watch learned for it.</td><td>A late game, an update or a guest can explain it; if it becomes a habit it's learned within a few days. Otherwise check who has the device.</td></tr>
+  <tr><td>Your own rule</td><td>One of the rules you made in Alerts → My rules came true.</td><td>Whatever you planned; edit or pause the rule in My rules.</td></tr>
   <tr><td>Device not seen lately</td><td>A known device hasn't been seen for a day.</td><td>Remove it if it's gone, otherwise check it's on.</td></tr>
   <tr><td>Device changed address</td><td>A known device came back with a new address. Phones do this for privacy.</td><td>Usually nothing; its name and settings were kept.</td></tr>
   <tr><td>Router changed</td><td>Your router's address changed.</td><td>Expected after a router swap. If you changed nothing, restart the router and check connected devices.</td></tr>
   <tr><td>Possible router impersonation</td><td>Another device answers for the router's address (ARP spoofing), a way to secretly read traffic.</td><td>Disconnect unknown devices, restart the router, change the Wi-Fi password.</td></tr>
+  <tr><td>Fake copy of your Wi-Fi</td><td>A network nearby uses your Wi-Fi's name with no password, a new access point carries your name, or a name looks like yours.</td><td>Don't join it; avoid typing passwords on Wi-Fi until it's gone. If it's your own new mesh unit, mark it as yours on the Wi-Fi page.</td></tr>
   <tr><td>New open port</td><td>A device started offering a new network service.</td><td>Fine if you just set something up; otherwise turn off services you don't use.</td></tr>
   <tr><td>Web page / name lookup check</td><td>A page or DNS check you set up failed.</td><td>Open the page; restart the router for DNS problems.</td></tr>
   <tr><td>Storage or system stats</td><td>A disk, storage pool, full volume or temperature problem on your NAS.</td><td>See Performance; replace failing disks soon and keep a backup.</td></tr>
   <tr><td>Trusted program changed</td><td>A program you trusted has a different fingerprint.</td><td>If it just updated, trust the new version; if not, scan for malware.</td></tr>
+  <tr><td>Known-bad address</td><td>A program connected to, or looked up, a malware control server or malware site (critical), or a phishing site (warning).</td><td>Find the program in Apps &amp; sites. If you don't recognise it, disconnect from the internet and run a full malware scan. If you typed a password on a phishing site, change it.</td></tr>
   <tr><td>Regular check-ins</td><td>A program contacts the same place at very regular times.</td><td>Normal for updaters and chat apps; look up programs you don't recognise.</td></tr>
   <tr><td>Data hidden in lookups</td><td>A program looked up many long, random-looking names under one site in a short time, a way to sneak data out or take commands past firewalls ("DNS tunnelling").</td><td>See Apps &amp; sites, Lookups, for the program. Some security products do this harmlessly; if you don't recognise it, disconnect and scan for malware.</td></tr>
   <tr><td>Reaching many home devices</td><td>This computer contacted many home devices on remote-control or file-sharing ports in a short time.</td><td>Expected during backups or network tools; otherwise check which program did it.</td></tr>
@@ -298,6 +373,7 @@ On Windows, SNMP v3 passwords are saved encrypted for your Windows account. On M
   <li><b>Speed tests:</b> only when you press Start (<code>speed.cloudflare.com</code>).</li>
   <li><b>Countries on the world map:</b> only if you turn it on. Internet addresses (never your home devices, never content) are sent to <code>ip-api.com</code>.</li>
   <li><b>Checks you set up yourself</b> (web pages, DNS).</li>
+  <li><b>Lookup lists</b> (weekly, can be turned off): downloads from <code>feodotracker.abuse.ch</code>, <code>malware-filter.gitlab.io</code> and <code>wireshark.org</code>. These only fetch the lists; nothing about you is sent.</li>
   <li><b>Lookups</b> are read from the list Windows already keeps on this computer. HomeNet Watch never sends extra lookups and nothing is uploaded.</li>
   <li><b>Updates:</b> asks <code>api.github.com</code> for the newest version (can be turned off).</li>
   <li><b>Phone alerts</b> (only if you turn them on): the alert text goes through <code>ntfy.sh</code>, or your own ntfy server.</li>
@@ -320,6 +396,8 @@ On Windows, SNMP v3 passwords are saved encrypted for your Windows account. On M
 <p>Move HomeNet Watch to a folder of your own (for example in Documents), or download the new version from the release page.</p>
 <h3>The speed test is slower than my plan</h3>
 <p>Wi-Fi, other devices and busy evenings all affect results. Test with a cable to the router and nothing else running.</p>
+<h3>Pop-ups say "Windows PowerShell" or don't appear</h3>
+<p>Windows only shows pop-ups under an app's own name when the app is in the Start menu. Tick <b>Settings &rarr; Running in the background &rarr; Show HomeNet Watch in the Start menu</b>; HomeNet Watch then registers its name and icon (in your own user settings; no administrator rights). Without the Start menu entry, pop-ups still work but say "Windows PowerShell". Use <b>Settings &rarr; When something goes wrong &rarr; Show a test pop-up</b> to check. If pop-ups don't appear at all, look in Windows <b>Settings &rarr; System &rarr; Notifications</b>: notifications must be on, and <i>HomeNet Watch</i> must be allowed in the list of senders (and Do not disturb off).</p>
 <h3>Where did the window go?</h3>
 <p>Closing it hides it while HomeNet Watch keeps watching. Click its icon by the clock (Windows: look behind the <b>^</b> arrow), or simply start HomeNet Watch again.</p>
 <h3>Phone alerts don't arrive</h3>

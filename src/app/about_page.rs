@@ -12,6 +12,50 @@ pub(super) const SITE_URL: &str = "https://daledumbsitdown.com";
 /// Version history shown under "What's new" (newest first).
 const CHANGES: &[(&str, &[&str])] = &[
     (
+        "0.14",
+        &[
+            "Lookup lists that refresh themselves weekly (Settings, Lookup lists): known-bad addresses, malware sites, phishing sites and device makers",
+            "Every download is fingerprinted and checked before use; broken or suddenly shrunken lists are held back, and Undo puts the previous version back",
+            "New alert: a program connected to or looked up a known-bad address (critical), or a phishing site (warning); such places show as Known bad in Apps & sites",
+            "Pop-ups are back to showing reliably (under \"Windows PowerShell\" for now; HomeNet Watch's own name will be looked at again later)",
+        ],
+    ),
+    (
+        "0.13",
+        &[
+            "Home Assistant connection (Settings, Home Assistant): devices appear by themselves through MQTT discovery",
+            "0.13.2: the Start menu shortcut now carries HomeNet Watch's app ID, which Windows needs before pop-ups show its name (older shortcuts are updated at start)",
+            "0.13.1: Windows pop-ups now show HomeNet Watch's name and icon instead of \"Windows PowerShell\"; new Show a test pop-up button in Settings",
+            "Every watched device gets an Online sensor and response time; phones, tablets and laptops also work as home / away trackers; NAS processor, memory, temperature and storage",
+            "A HomeNet Watch device in Home Assistant: internet status, devices online and offline, alerts, speed test results, an Alert event for automations, a Monitoring switch and Scan / Check buttons",
+        ],
+    ),
+    (
+        "0.12",
+        &[
+            "New Wi-Fi page: your Wi-Fi's access points and the networks nearby, checked every minute",
+            "Fake Wi-Fi alerts (evil twin, MITRE T1557.004): a copy of your Wi-Fi with no password, a new access point using your Wi-Fi name, a look-alike name, or this computer connected through an unfamiliar access point",
+            "Learns your own access points in the first 3 days; mark routers, mesh units and extenders as yours with one click",
+            "0.12.1: computers on a cable can pick their Wi-Fi with \"This is my Wi-Fi\"; each access point now says Yours or Unfamiliar",
+        ],
+    ),
+    (
+        "0.11",
+        &[
+            "Build-your-own alert rules in Alerts, My rules: pick a device (or a type or room), online / offline for N minutes / slow, a time window and days, and how important it is",
+            "Rules can tell your phone even during quiet hours",
+            "Ready-made ideas: tablet online late on school nights, internet or NAS down for 5 minutes, a phone arriving home, a slow router",
+        ],
+    ),
+    (
+        "0.10",
+        &[
+            "Usual hours: HomeNet Watch learns when each device is normally around (shown in its details as a 24-hour strip)",
+            "New alert: active at an unusual time, for example a tablet online at 3 a.m. (after about a week of learning)",
+            "Hours when this computer was asleep are never judged, so no false alarms from gaps in watching",
+        ],
+    ),
+    (
         "0.9",
         &[
             "Update pop-ups: a window (and a system notification when HomeNet Watch is in the background) when a new version is ready, with Install now, Remind me later and Skip this version",

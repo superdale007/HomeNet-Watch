@@ -178,6 +178,10 @@ pub fn classify(name: Option<&str>, ip: std::net::Ipv4Addr) -> &'static str {
     if crate::sysnet::is_local(ip) {
         return "This network";
     }
+    // On the known-malware lists (Settings, Lookup lists)
+    if crate::lists::bad_ip(ip) || name.map(|n| crate::lists::bad_site(n) || crate::lists::phishing_site(n)).unwrap_or(false) {
+        return "Known bad";
+    }
     let Some(n) = name else { return "Other" };
     let n = n.to_lowercase();
     let n = n.trim_end_matches('.');
@@ -200,6 +204,7 @@ pub fn describe(cat: &str) -> &'static str {
         "Streaming" => "Video and music streaming.",
         "Gaming" => "Game stores and online play.",
         "This network" => "Devices inside your home.",
+        "Known bad" => "On a list of known malware addresses or sites. A program talking to it may be infected.",
         _ => "Not recognized yet.",
     }
 }

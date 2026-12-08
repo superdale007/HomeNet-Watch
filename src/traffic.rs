@@ -623,6 +623,7 @@ fn poll_connections(
     tracks.retain(|k, _| seen.contains(k));
     s.traffic.conns = conns;
     link_names_to_programs(&mut s);
+    crate::lists::check_connections(&mut s);
     s.traffic.dirty = true;
 
     // keep the destination table a sensible size
@@ -870,6 +871,9 @@ fn apply_lookups(s: &mut Shared, read: Option<Vec<crate::dnswatch::CacheEntry>>)
     }
     s.traffic.ip_names = ip_names;
     link_names_to_programs(s);
+    // known-bad sites among these names
+    let looked: Vec<(String, Vec<String>)> = entries.iter().map(|e| (e.name.clone(), s.traffic.saved.domains.get(&e.name).map(|d| d.apps.clone()).unwrap_or_default())).collect();
+    crate::lists::check_lookups(s, &looked);
 
     // Data hidden in lookups: many long, random-looking names under one site in 30 minutes.
     let recent: Vec<String> = s.traffic.saved.domains.values().filter(|d| t - d.first_seen < 1800).map(|d| d.name.clone()).collect();
@@ -959,6 +963,8 @@ mod lookup_tests {
             traffic: Traffic::default(),
             last_gateway: None,
             gateway_mac: None,
+            wifi: Default::default(),
+            wifi_live: Default::default(),
         }
     }
 

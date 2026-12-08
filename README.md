@@ -14,9 +14,13 @@ Everything stays on your computer. No accounts, no cloud, no nonsense. Just your
 
 - **Your home network:** finds every device, checks that it's online and how fast it answers, draws a network map (grouped by type or room), and alerts you when something drops off, slows down, or shows up for the first time.
 - **Your computer's internet use:** live and past upload/download, which programs connect where, which web addresses each program looked up, countries on a world map, and who signed each program.
-- **Security alerts:** plain-English explanations with MITRE ATT&CK details, including spotting data hidden in web address lookups (DNS tunnelling).
+- **Security alerts:** plain-English explanations with MITRE ATT&CK details, including spotting data hidden in web address lookups (DNS tunnelling) and programs reaching known-bad or phishing sites, using lookup lists that refresh themselves weekly.
+- **Wi-Fi watch:** see your access points and the networks nearby, and get warned about fake copies of your Wi-Fi (evil twins).
+- **Learns what's normal:** knows when each device is usually around and flags activity at odd hours, like a tablet online at 3 a.m.
+- **Your own alert rules:** pick a device, a condition and a time window, for example "tell me if the NAS is down for 5 minutes".
 - **Your NAS:** storage space, disk health, temperatures, processor, and traffic over SNMP.
 - **Always on watch:** keeps running by the clock when the window is closed, can start with your computer, and can send alerts to your phone.
+- **Home Assistant:** devices show up there by themselves through MQTT, ready for your automations.
 - **Extras:** plain-language insights, a speed test, weekly reports, a one-click Settings Checkup, backup and restore, and update pop-ups when a new version is ready.
 
 | | |
@@ -48,6 +52,7 @@ Everything HomeNet Watch records stays on your computer. It only contacts the in
 - Checks you set up yourself (web pages, DNS)
 - Update checks (api.github.com), which you can turn off
 - Phone alerts, only if you turn them on: the alert text goes through ntfy.sh, or your own ntfy server
+- Lookup lists, weekly (can be turned off): downloads from feodotracker.abuse.ch, malware-filter.gitlab.io and wireshark.org. These only fetch the lists; nothing about you is sent.
 
 Web address lookups are read from the list Windows already keeps on your computer. HomeNet Watch never sends extra lookups, and nothing is uploaded.
 

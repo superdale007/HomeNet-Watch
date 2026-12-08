@@ -51,9 +51,29 @@ pub fn start_monitor(shared: SharedRef, ctx: eframe::egui::Context) {
             std::thread::sleep(Duration::from_secs(if known { 1800 } else { 120 }));
         });
     }
+    // Wi-Fi nearby: learn your network and look for fake copies, every minute.
+    // (Test pictures never look at real networks.)
+    {
+        let shared = shared.clone();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || loop {
+            if shared.lock().unwrap().persist {
+                let r = crate::wifi::scan();
+                let mut s = shared.lock().unwrap();
+                match r {
+                    Ok(scan) => crate::wifi::apply(&mut s, scan),
+                    Err(st) => s.wifi_live.status = st,
+                }
+                drop(s);
+                ctx.request_repaint();
+            }
+            std::thread::sleep(Duration::from_secs(60));
+        });
+    }
     std::thread::spawn(move || {
         let mut last_save = Instant::now();
         let mut last_minute = Instant::now();
+        let mut last_rules = Instant::now();
         loop {
             std::thread::sleep(Duration::from_millis(400));
             let (jobs, timeout, want_rescan) = {
@@ -128,6 +148,17 @@ pub fn start_monitor(shared: SharedRef, ctx: eframe::egui::Context) {
                     apply_result(&mut s, r);
                 }
                 ctx.request_repaint();
+            }
+
+            // Your own alert rules
+            if last_rules.elapsed() > Duration::from_secs(5) {
+                last_rules = Instant::now();
+                let mut s = shared.lock().unwrap();
+                let before = s.events.len();
+                crate::rules::evaluate(&mut s);
+                if s.events.len() != before {
+                    ctx.request_repaint();
+                }
             }
 
             if last_minute.elapsed() > Duration::from_secs(60) {
@@ -369,9 +400,23 @@ fn apply_result(s: &mut Shared, r: JobResult) {
         d.slow = slow;
     }
     d.status = new_status;
+    // Usual hours: judge this answer against what's been learned, then learn from it.
+    let mut unusual = None;
+    {
+        let (day, hour) = crate::hours::local_day_hour(t);
+        if reachable && d.alerts && d.hours_alerts && t - d.first_seen >= 7 * 86400 && t - d.hours.alerted_at > 6 * 3600 && d.hours.unusual(hour) {
+            d.hours.alerted_at = t;
+            let when = chrono::Local::now().format("%-I:%M %p").to_string().to_lowercase();
+            unusual = Some(format!("Active at {}, an unusual time for it (usually seen {})", when, d.hours.usual_text()));
+        }
+        d.hours.observe(day, hour, reachable);
+    }
     let snapshot = d.clone();
     for (sev, msg) in events {
         s.add_event(sev, Some(&snapshot), msg);
+    }
+    if let Some(m) = unusual {
+        s.add_alert("unusual-hours", Severity::Warning, Some(&snapshot), m);
     }
     s.dirty = true;
 }

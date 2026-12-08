@@ -219,6 +219,63 @@ pub fn autostart_enabled() -> bool {
 
 // ───────────────────────────── desktop notifications ─────────────────────────────
 
+/// HomeNet Watch's own name for Windows notifications (so pop-ups say "HomeNet Watch", not "PowerShell").
+#[cfg(windows)]
+pub const APP_ID: &str = "DDID.HomeNetWatch";
+/// Show pop-ups under our own name (see own_identity_ready). Off for now.
+#[cfg(windows)]
+const USE_OWN_IDENTITY: bool = false;
+/// The built-in PowerShell's notification name (the fallback).
+#[cfg(windows)]
+const POWERSHELL_ID: &str = "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe";
+
+/// Tell Windows our notification name and icon: once per run, in this user's own settings,
+/// no administrator rights. False if Windows refused (pop-ups then use PowerShell's name).
+#[cfg(windows)]
+pub fn register_app_id() -> bool {
+    static DONE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *DONE.get_or_init(|| {
+        use windows_sys::Win32::System::Registry::*;
+        let w = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        let icon = crate::model::data_dir().join("homenet-watch-notify.png");
+        let _ = std::fs::create_dir_all(crate::model::data_dir());
+        let icon_ok = std::fs::write(&icon, crate::shortcut::icon_png(256)).is_ok();
+        let key = w(&format!("Software\\Classes\\AppUserModelId\\{}", APP_ID));
+        let mut values = vec![("DisplayName", "HomeNet Watch".to_string()), ("IconBackgroundColor", "FF111926".to_string())];
+        if icon_ok {
+            values.push(("IconUri", icon.to_string_lossy().to_string()));
+        }
+        values.iter().all(|(name, val)| {
+            let (n, v) = (w(name), w(val));
+            unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), n.as_ptr(), REG_SZ, v.as_ptr() as *const _, (v.len() * 2) as u32) == 0 }
+        })
+    })
+}
+
+/// Windows shows pop-ups under our own name only when a Start menu shortcut carries our app ID
+/// (and the name and icon are registered). Without the shortcut, PowerShell's name is used, which always works.
+#[cfg(windows)]
+pub fn own_identity_ready() -> bool {
+    // Paused: on the person's Windows 11, pop-ups under our own ID didn't appear at all (0.13.1 and
+    // 0.13.2), even with the registered name and a Start menu shortcut carrying the ID. Until that's
+    // worked out, pop-ups use PowerShell's name, which reliably shows them.
+    if !USE_OWN_IDENTITY {
+        return false;
+    }
+    let has_link = crate::shortcut::path().and_then(|p| crate::winlink::read_app_id(&p)).as_deref() == Some(APP_ID);
+    has_link && register_app_id()
+}
+
+/// At start: give an older Start menu shortcut (made without our app ID) the ID, so pop-ups can carry our name.
+#[cfg(windows)]
+pub fn upgrade_shortcut() {
+    if let Some(p) = crate::shortcut::path() {
+        if p.exists() && crate::winlink::read_app_id(&p).as_deref() != Some(APP_ID) {
+            let _ = crate::shortcut::add();
+        }
+    }
+}
+
 /// Show a notification from the system (works while the window is hidden).
 pub fn desktop_notify(title: &str, body: &str) {
     let (title, body) = (title.to_string(), body.to_string());
@@ -227,15 +284,18 @@ pub fn desktop_notify(title: &str, body: &str) {
         {
             use std::os::windows::process::CommandExt;
             // Windows' own notification system, through the built-in PowerShell (text passed safely via environment).
-            let script = "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; \
+            // Shown under our own name and icon if Windows accepted them; otherwise under PowerShell's (always works).
+            let app_id = if own_identity_ready() { APP_ID } else { POWERSHELL_ID };
+            let script ="[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; \
                 $x = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02); \
                 $t = $x.GetElementsByTagName('text'); \
                 $t.Item(0).AppendChild($x.CreateTextNode($env:HNW_TITLE)) | Out-Null; \
                 $t.Item(1).AppendChild($x.CreateTextNode($env:HNW_BODY)) | Out-Null; \
                 $n = [Windows.UI.Notifications.ToastNotification]::new($x); \
-                [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show($n)";
+                [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($env:HNW_APPID).Show($n)";
             let _ = std::process::Command::new("powershell")
                 .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
+                .env("HNW_APPID", app_id)
                 .env("HNW_TITLE", &title)
                 .env("HNW_BODY", &body)
                 .creation_flags(0x0800_0000) // no console window

@@ -288,6 +288,10 @@ pub fn maker_from_mac(mac: &str) -> String {
             return name.to_string();
         }
     }
+    // The downloaded maker list (Settings, Lookup lists), when there is one
+    if let Some(m) = crate::lists::maker(&up) {
+        return m;
+    }
     // Locally administered bit set: the device is using a private address.
     if let Some(c) = up.chars().nth(1) {
         if matches!(c, '2' | '6' | 'A' | 'E') {

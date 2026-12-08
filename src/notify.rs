@@ -42,12 +42,11 @@ pub fn start(shared: Arc<Mutex<Shared>>) {
                 let (title, body) = summary(&desk);
                 crate::background::desktop_notify(&title, &body);
             }
-            // Phone: alerts at or above the chosen level
-            if quiet && settings.quiet_remote {
-                continue;
-            }
+            // Phone: alerts at or above the chosen level (held back in quiet hours if asked),
+            // plus your own rules that asked to reach the phone (always).
+            let hold = quiet && settings.quiet_remote;
             let min = settings.remote_min;
-            let remote: Vec<&Event> = new.iter().filter(|e| severity_rank(e.severity) >= min).collect();
+            let remote: Vec<&Event> = new.iter().filter(|e| e.to_phone || (!hold && severity_rank(e.severity) >= min)).collect();
             if remote.is_empty() || !settings.ntfy_enabled {
                 continue;
             }

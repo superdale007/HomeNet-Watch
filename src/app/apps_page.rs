@@ -18,6 +18,7 @@ fn cat_color(c: &str) -> Color32 {
         "Streaming" => Color32::from_rgb(0xA7, 0x7B, 0xF3),
         "Gaming" => Color32::from_rgb(0x8B, 0xD3, 0x46),
         "This network" => GRAY,
+        "Known bad" => RED,
         _ => FAINT,
     }
 }

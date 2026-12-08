@@ -8,6 +8,14 @@ mod categories;
 mod dnswatch;
 mod report;
 mod sha256;
+mod lists;
+#[cfg(windows)]
+mod winlink;
+mod mqtt;
+mod homeassistant;
+mod wifi;
+mod rules;
+mod hours;
 mod shortcut;
 mod sysnet;
 mod traffic;
@@ -90,6 +98,16 @@ fn main() -> eframe::Result<()> {
     // Only one copy at a time: a second start just brings the running one to the front.
     if screenshot.is_none() && background::signal_existing() {
         return Ok(());
+    }
+
+    // Windows: make sure the Start menu shortcut (if you added one) carries our app ID, and use
+    // that ID for this run, so pop-ups and the taskbar show HomeNet Watch's own name and icon.
+    #[cfg(windows)]
+    if screenshot.is_none() {
+        background::upgrade_shortcut();
+        if shortcut::path().and_then(|p| winlink::read_app_id(&p)).as_deref() == Some(background::APP_ID) {
+            winlink::set_process_app_id(background::APP_ID);
+        }
     }
 
     let mut viewport = egui::ViewportBuilder::default()

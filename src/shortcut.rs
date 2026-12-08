@@ -132,7 +132,6 @@ pub fn add() -> Result<String, String> {
     }
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
         let ico = crate::model::data_dir().join("homenet-watch.ico");
         let _ = std::fs::create_dir_all(crate::model::data_dir());
         std::fs::write(&ico, icon_ico()).map_err(|e| e.to_string())?;
@@ -140,22 +139,12 @@ pub fn add() -> Result<String, String> {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
         let dir = std::path::Path::new(&me).parent().map(|d| d.to_string_lossy().to_string()).unwrap_or_default();
-        // Windows' built-in shortcut maker, through PowerShell (paths passed safely via environment).
-        let script = "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:HNW_LNK); \
-            $s.TargetPath = $env:HNW_EXE; $s.WorkingDirectory = $env:HNW_DIR; $s.IconLocation = $env:HNW_ICO + ',0'; \
-            $s.Description = 'Home network monitor by DDID'; $s.Save()";
-        let out = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
-            .env("HNW_LNK", &p)
-            .env("HNW_EXE", &me)
-            .env("HNW_DIR", &dir)
-            .env("HNW_ICO", &ico)
-            .creation_flags(0x0800_0000)
-            .output()
-            .map_err(|e| format!("Couldn't run Windows' shortcut maker: {}", e))?;
+        // Written through Windows' own shortcut interface, with HomeNet Watch's app ID:
+        // Windows needs that ID on a Start menu shortcut before pop-ups can carry our name.
+        crate::winlink::write(&p, &me, &dir, &ico.to_string_lossy(), "Home network monitor by DDID", crate::background::APP_ID)
+            .map_err(|e| format!("Windows didn't create the shortcut ({})", e))?;
         if !p.exists() {
-            let err = String::from_utf8_lossy(&out.stderr).lines().find(|l| !l.trim().is_empty()).unwrap_or("unknown reason").trim().to_string();
-            return Err(format!("Windows didn't create the shortcut ({})", err));
+            return Err("Windows didn't create the shortcut".into());
         }
     }
     #[cfg(target_os = "macos")]

@@ -237,6 +237,12 @@ pub struct Device {
     /// A "not seen lately" alert was sent
     #[serde(default)]
     pub departed: bool,
+    /// Its usual hours, learned by watching
+    #[serde(default)]
+    pub hours: crate::hours::HourProfile,
+    /// Alert when it's active at an unusual time
+    #[serde(default = "yes")]
+    pub hours_alerts: bool,
 
     // Live state (not saved)
     #[serde(skip)]
@@ -338,6 +344,8 @@ impl Device {
             dns_name: String::new(),
             auto_name: None,
             departed: false,
+            hours: Default::default(),
+            hours_alerts: true,
             perf: None,
             perf_error: None,
             perf_last: None,
@@ -428,6 +436,9 @@ pub struct Event {
     /// Recorded while this alert type was muted
     #[serde(default)]
     pub muted: bool,
+    /// Send to the phone whatever its level or the quiet hours (your own rules can ask for this)
+    #[serde(default)]
+    pub to_phone: bool,
 }
 
 pub struct AlertInfo {
@@ -448,6 +459,7 @@ pub fn mitre_details(id: &str) -> Option<(&'static str, &'static str)> {
         "T1554" => ("Compromise Host Software Binary", "Persistence"),
         "T1071" => ("Application Layer Protocol", "Command and Control"),
         "T1021" => ("Remote Services", "Lateral Movement"),
+        "T1557.004" => ("Adversary-in-the-Middle: Evil Twin", "Credential Access, Collection"),
         "T1071.004" => ("Application Layer Protocol: DNS", "Command and Control, Exfiltration"),
         _ => return None,
     })
@@ -477,9 +489,9 @@ impl Event {
     }
 }
 
-pub const ALERT_KINDS: [&str; 20] = [
-    "offline", "back-online", "slow", "port-closed", "new-device", "departed", "address-changed", "gateway-change", "arp-spoof", "new-open-port",
-    "web-check", "dns-check", "nas-problem", "program-changed", "beacon", "dns-tunnel", "lateral", "speed", "scan", "other",
+pub const ALERT_KINDS: [&str; 24] = [
+    "offline", "back-online", "slow", "port-closed", "new-device", "departed", "unusual-hours", "address-changed", "gateway-change", "arp-spoof", "evil-twin", "new-open-port",
+    "web-check", "dns-check", "nas-problem", "program-changed", "bad-address", "beacon", "dns-tunnel", "lateral", "rule", "speed", "scan", "other",
 ];
 
 /// Plain-language explanation and suggested action for each alert type.
@@ -490,18 +502,22 @@ pub fn alert_info(kind: &str) -> AlertInfo {
         "slow" => ("Slow responses", "The device keeps taking longer than your limit to answer. Busy Wi-Fi, distance from the router or a busy device can cause this.", "Move it closer to the router, or check whether something on it is using a lot of bandwidth.", ""),
         "port-closed" => ("Service stopped", "A service you asked to watch (like a web page or file sharing) stopped answering, even though the device may still be on.", "Open the device's settings or app and check that the service is running.", ""),
         "new-device" => ("New device joined", "Something your monitor hasn't seen before connected to your network.", "If you recognize it (a new phone, a guest), give it a name. If you don't, change your Wi-Fi password and check your router's device list.", "T1200"),
+        "unusual-hours" => ("Active at an unusual time", "A device answered at a time of day it almost never does, judged against the hours HomeNet Watch has learned for it (it learns for about a week first). A late-night game, an update or a guest can explain it; so can someone using a device without your knowledge.", "If you know why, nothing to do: if it becomes a habit, HomeNet Watch learns it within a few days. If not, check who has the device. Untick \"active at unusual times\" in its details to stop these for one device.", ""),
         "departed" => ("Device not seen lately", "A device that used to be on your network hasn't been seen for a day.", "If you got rid of it, remove it from the list. Otherwise check that it's switched on.", ""),
         "address-changed" => ("Device changed address", "A known device came back with a different network address or hardware address. Phones do this on purpose for privacy; it can also happen after a router restart.", "Usually nothing to do: names and settings were kept. If the device seems unfamiliar, check it.", ""),
         "gateway-change" => ("Router changed", "The address of your router (the way to the internet) changed. This happens with a new router or a different network, but can also mean something is pretending to be your router.", "If you didn't change anything, restart your router and check what's connected. Avoid entering passwords until it's explained.", "T1557"),
         "arp-spoof" => ("Possible router impersonation", "Another device on your network is answering for the router's address. This is how someone can secretly read traffic (\"ARP spoofing\").", "Unplug or disconnect unknown devices, restart the router, and change the Wi-Fi password. Use websites with https only until it's resolved.", "T1557.002"),
+        "evil-twin" => ("Fake copy of your Wi-Fi", "A network nearby is using your Wi-Fi's name (or one made to look like it), or a new access point appeared under your name. Fake copies (\"evil twins\") trick devices into joining so someone can read their traffic or collect passwords.", "If you didn't add a router or mesh unit, don't join it, avoid typing passwords on Wi-Fi until it's gone, and check the Wi-Fi page. If it's yours, mark it as yours there.", "T1557.004"),
         "new-open-port" => ("New open port", "A device started offering a network service it didn't before (for example remote access or file sharing).", "If you just set something up, fine. Otherwise check the device's settings and turn off services you don't use.", "T1133"),
         "web-check" => ("Web page check", "A web page you asked to watch stopped loading or no longer shows what you expected.", "Open the page in a browser to see what's wrong.", ""),
         "dns-check" => ("Name lookup check", "A device you asked to watch couldn't look up web addresses (DNS). Websites won't load by name without it.", "Restart the router; if it keeps failing, try a different DNS server in the router's settings.", ""),
         "nas-problem" => ("Storage or system stats", "Your NAS or another device reported a problem: a disk, a storage pool, temperature, or a full volume.", "Open the Performance page for details. Replace failing disks soon and keep a backup.", ""),
         "program-changed" => ("Trusted program changed", "A program you trusted now has a different fingerprint. Updates do this, but so does tampering.", "If the program just updated, open it in Apps and trust the new version. If it didn't, scan the computer for malware.", "T1554"),
+        "bad-address" => ("Known-bad address", "A program on this computer connected to, or looked up, an address on a public list of malware control servers and malware sites. Malware uses these to take orders or download more of itself.", "Find the program in Apps & sites. If you don't recognise it, disconnect this computer from the internet and run a full malware scan. Rarely, a security tool checks these addresses on purpose.", "T1071"),
         "beacon" => ("Regular check-ins", "A program contacts the same internet address at very regular intervals. Many apps do this to check for updates or messages; malware does it to receive commands.", "If you know the program, it's probably fine. If you don't recognize it, look it up and consider removing it.", "T1071"),
         "dns-tunnel" => ("Data hidden in lookups", "A program looked up many long, random-looking web addresses under one site in a short time. Each lookup can carry a little hidden data, a way to sneak information out or receive commands past firewalls (\"DNS tunnelling\"). Some security and anti-virus products do this harmlessly.", "Open Apps & sites, Lookups, to see which program did it. If you don't recognise it, disconnect the computer from the internet and scan it for malware.", "T1071.004"),
         "lateral" => ("Reaching many home devices", "This computer contacted many devices at home on remote-control or file-sharing ports in a short time. Backups and network tools do this; so does malware spreading.", "If you weren't running a backup or network tool, check which program did it in Apps and scan the computer.", "T1021"),
+        "rule" => ("Your own rule", "One of the alert rules you made in Alerts, My rules, came true.", "Do what you planned when you made the rule. To change or pause it, open Alerts, My rules.", ""),
         "speed" => ("Internet speed", "Speed test results.", "If speeds are much lower than your plan, restart the router and test again with a cable.", ""),
         "scan" => ("Network scan", "Your network was scanned for devices.", "Nothing to do.", ""),
         _ => ("Other", "A message from the monitor.", "Nothing to do.", ""),
@@ -573,6 +589,22 @@ pub struct Settings {
     pub update_notified: String,
     /// The one-time "add to the Start menu" offer was answered
     pub shortcut_offered: bool,
+    /// Build-your-own alert rules
+    pub rules: Vec<crate::rules::Rule>,
+    /// Refresh the lookup lists (known-bad addresses and sites, device makers) every week
+    pub lists_auto: bool,
+    /// Share devices, internet status and alerts with Home Assistant over MQTT
+    pub ha_enabled: bool,
+    /// The MQTT broker (Home Assistant's Mosquitto add-on): address and port
+    pub ha_host: String,
+    pub ha_port: u16,
+    pub ha_user: String,
+    #[serde(with = "crate::secret")]
+    pub ha_pass: String,
+    /// Home Assistant's discovery prefix (normally "homeassistant")
+    pub ha_prefix: String,
+    /// This copy's id in Home Assistant (made up once)
+    pub ha_id: String,
     /// Closing the window keeps HomeNet Watch watching in the background
     pub keep_running: bool,
     /// Pop-up notifications on this computer when the window isn't in front
@@ -635,6 +667,15 @@ impl Default for Settings {
             skip_update: String::new(),
             update_notified: String::new(),
             shortcut_offered: false,
+            rules: vec![],
+            lists_auto: true,
+            ha_enabled: false,
+            ha_host: String::new(),
+            ha_port: 1883,
+            ha_user: String::new(),
+            ha_pass: String::new(),
+            ha_prefix: "homeassistant".into(),
+            ha_id: String::new(),
             keep_running: true,
             notify_desktop: true,
             remote_min: 2,
@@ -672,6 +713,9 @@ pub struct Saved {
     pub last_gateway: Option<Ipv4Addr>,
     #[serde(default)]
     pub gateway_mac: Option<String>,
+    /// Your Wi-Fi networks and their access points (for spotting fake copies)
+    #[serde(default)]
+    pub wifi: crate::wifi::WifiSaved,
 }
 
 pub struct Shared {
@@ -695,6 +739,8 @@ pub struct Shared {
     pub traffic: crate::traffic::Traffic,
     pub last_gateway: Option<Ipv4Addr>,
     pub gateway_mac: Option<String>,
+    pub wifi: crate::wifi::WifiSaved,
+    pub wifi_live: crate::wifi::WifiLive,
 }
 
 impl Shared {
@@ -722,6 +768,7 @@ impl Shared {
             kind: kind.to_string(),
             opened: false,
             muted,
+            to_phone: false,
         });
         if severity != Severity::Info && !muted {
             self.attention = true;
@@ -752,6 +799,7 @@ impl Shared {
             last_scan: self.scan.last_finished,
             last_gateway: self.last_gateway,
             gateway_mac: self.gateway_mac.clone(),
+            wifi: self.wifi.clone(),
         }
     }
 }

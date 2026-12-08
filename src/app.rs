@@ -5,7 +5,11 @@ mod apps_page;
 mod insights_page;
 mod pages;
 mod settings_away;
+mod settings_ha;
+mod settings_lists;
 mod update_popup;
+mod rules_page;
+mod wifi_page;
 mod checkup;
 mod perf_page;
 mod traffic_page;
@@ -35,6 +39,7 @@ pub(crate) enum Page {
     Reports,
     Settings,
     About,
+    Wifi,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -117,6 +122,9 @@ pub struct App {
     qr: Option<(String, egui::TextureHandle)>,
     /// Scroll Settings to the Phone alerts section (frames left to keep trying while the page settles)
     scroll_to_phone: u8,
+    /// Scroll Settings to the Home Assistant section (frames left)
+    scroll_to_ha: u8,
+    scroll_to_lists: u8,
     sel_country: Option<String>,
     traffic_range: i64,
     scrub: f32,
@@ -127,6 +135,8 @@ pub struct App {
     sel_domain: Option<String>,
     world: Option<egui::TextureHandle>,
     alerts_tab: u8,
+    /// The alert rule being made or changed
+    rule_edit: Option<crate::rules::Rule>,
     open_alert: Option<u64>,
     backup_traffic: bool,
     restore: Option<(PathBuf, Result<crate::backup::Backup, String>)>,
@@ -166,6 +176,8 @@ impl App {
             traffic: crate::traffic::Traffic { saved: crate::traffic::load(), ..Default::default() },
             last_gateway: saved.last_gateway,
             gateway_mac: saved.gateway_mac,
+            wifi: saved.wifi,
+            wifi_live: Default::default(),
         };
         let first_run = shared.devices.is_empty();
         if first_run {
@@ -192,6 +204,8 @@ impl App {
             let ctx = cc.egui_ctx.clone();
             crate::background::listen(move || crate::background::show_window(&ctx));
             crate::notify::start(shared.clone());
+            crate::homeassistant::start(shared.clone(), cc.egui_ctx.clone());
+            crate::lists::start(shared.clone());
         }
         #[cfg(any(windows, target_os = "macos"))]
         let tray = if screenshot.is_none() || std::env::var_os("HNW_TEST_TRAY").is_some() {
@@ -206,6 +220,59 @@ impl App {
             None
         };
         let update_state: crate::update::UpdateRef = Default::default();
+        // Test picture of learned hours: a week of 7 a.m. to 10 p.m. for every device.
+        if page.as_deref() == Some("hours") {
+            let mut sh = shared.lock().unwrap();
+            for d in sh.devices.iter_mut() {
+                d.hours = Default::default();
+                for day in 1..=7 {
+                    for h in 0..24 {
+                        d.hours.observe(day, h, (7..22).contains(&h));
+                    }
+                }
+            }
+        }
+        // Test picture of My rules: a few sample rules (test pictures never save).
+        let mut rule_edit_init = None;
+        if page.as_deref() == Some("rules") {
+            let mut sh = shared.lock().unwrap();
+            rule_edit_init = crate::rules::templates(&sh.devices).into_iter().next().map(|(_, r)| r);
+            let samples: Vec<crate::rules::Rule> = crate::rules::templates(&sh.devices).into_iter().take(3).map(|(_, r)| r).collect();
+            for mut r in samples {
+                r.id = sh.take_id();
+                sh.settings.rules.push(r);
+            }
+            sh.settings.rules[1].times_fired = 2;
+            sh.settings.rules[1].last_fired = crate::model::now() - 3 * 86400;
+        }
+        // Test picture of the Wi-Fi page: a sample neighbourhood, learned a week ago, with a fake copy.
+        if page.as_deref() == Some("wifi") {
+            let mut sh = shared.lock().unwrap();
+            sh.wifi = Default::default();
+            let mut first = crate::wifi::sample_scan();
+            first.nearby.truncate(2);
+            crate::wifi::apply(&mut sh, first);
+            for h in sh.wifi.home.iter_mut() {
+                h.first_seen -= 7 * 86400;
+            }
+            crate::wifi::apply(&mut sh, crate::wifi::sample_scan());
+        }
+        // Test picture of the Wi-Fi page on a computer with a cable: nothing learned yet.
+        if page.as_deref() == Some("wifi-cable") {
+            let mut sh = shared.lock().unwrap();
+            sh.wifi = Default::default();
+            let mut scan = crate::wifi::sample_scan();
+            scan.connected = None;
+            crate::wifi::apply(&mut sh, scan);
+        }
+        // Test picture of the Home Assistant settings (test pictures never connect).
+        if page.as_deref() == Some("home-assistant") {
+            let mut sh = shared.lock().unwrap();
+            sh.settings.ha_enabled = true;
+            sh.settings.ha_host = "homeassistant.local".into();
+            sh.settings.ha_user = "homenet".into();
+            sh.settings.ha_pass = "example".into();
+        }
         // Test picture of the update pop-up: pretend a newer version was found.
         if page.as_deref() == Some("update-popup") {
             let mut u = update_state.lock().unwrap();
@@ -239,6 +306,9 @@ impl App {
         let page = match page.as_deref() {
             Some("devices") => Page::Devices,
             Some("map") | Some("map-type") | Some("map-room") => Page::Map,
+            Some("hours") => Page::Devices,
+            Some("rules") => Page::Alerts,
+            Some("wifi") | Some("wifi-cable") => Page::Wifi,
             Some("performance") => Page::Performance,
             Some("traffic") => Page::Traffic,
             Some("apps") | Some("countries") | Some("destinations") | Some("lookups") => Page::Apps,
@@ -247,7 +317,7 @@ impl App {
             Some("about") => Page::About,
             Some("alerts") => Page::Alerts,
             Some("reports") => Page::Reports,
-            Some("settings") | Some("phone") => Page::Settings,
+            Some("settings") | Some("phone") | Some("home-assistant") | Some("lists") => Page::Settings,
             Some("update-popup") | Some("start-menu") => Page::Dashboard,
             _ => Page::Dashboard,
         };
@@ -287,6 +357,8 @@ impl App {
             repo_input: crate::update::repo().to_string(),
             qr: None,
             scroll_to_phone: if page_arg.as_deref() == Some("phone") { 4 } else { 0 },
+            scroll_to_ha: if page_arg.as_deref() == Some("home-assistant") { 4 } else { 0 },
+            scroll_to_lists: if page_arg.as_deref() == Some("lists") { 4 } else { 0 },
             sel_country: None,
             traffic_range: 3600,
             scrub: 1.0,
@@ -296,7 +368,8 @@ impl App {
             sel_host: None,
             sel_domain: None,
             world: None,
-            alerts_tab: 0,
+            alerts_tab: if page_arg.as_deref() == Some("rules") { 2 } else { 0 },
+            rule_edit: rule_edit_init,
             open_alert: None,
             backup_traffic: false,
             restore: None,
@@ -407,6 +480,7 @@ impl eframe::App for App {
                 Page::Insights => self.insights(ui, &mut s),
                 Page::Speed => self.speed(ui, &mut s),
                 Page::About => self.about(ui, &mut s),
+                Page::Wifi => self.wifi(ui, &mut s),
                 Page::Alerts => self.alerts(ui, &mut s),
                 Page::Reports => self.reports(ui, &mut s),
                 Page::Settings => self.settings(ui, &mut s),
@@ -477,10 +551,12 @@ impl App {
                 let unacked = s.unacked();
                 let down = s.devices.iter().filter(|d| d.status == Status::Down).count();
                 let perf_issues = s.devices.iter().filter(|d| d.snmp && !d.problems.is_empty()).count();
+                let wifi_badge = crate::app::wifi_page::warnings(s);
                 let items = [
                     (Page::Dashboard, "🏠", "Dashboard", 0usize, BLUE),
                     (Page::Devices, "🖥", "Devices", down, RED),
                     (Page::Map, "🗺", "Network map", 0, BLUE),
+                    (Page::Wifi, "📶", "Wi-Fi", wifi_badge, RED),
                     (Page::Traffic, "📉", "Traffic", 0, BLUE),
                     (Page::Apps, "💻", "Apps & sites", 0, BLUE),
                     (Page::Insights, "💡", "Insights", 0, BLUE),

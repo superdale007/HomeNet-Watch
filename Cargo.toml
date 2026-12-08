@@ -1,6 +1,6 @@
 [package]
 name = "homenet-watch"
-version = "0.9.0"
+version = "0.14.0"
 edition = "2021"
 description = "A home network monitor: find devices, watch them, map them, get alerts."
 
@@ -41,6 +41,7 @@ windows-sys = { version = "0.59", features = [
     "Win32_NetworkManagement_Dns",
     "Win32_System_LibraryLoader",
     "Win32_System_Diagnostics_Debug",
+    "Win32_System_Com",
 ] }
 
 [target.'cfg(unix)'.dependencies]

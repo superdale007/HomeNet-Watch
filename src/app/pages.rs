@@ -242,6 +242,7 @@ fn section(ui: &mut Ui, title: &str) {
 impl App {
     pub(super) fn detail(&mut self, ui: &mut Ui, s: &mut Shared, id: u64) {
         let slow_ms = s.settings.slow_ms as f32;
+        let scroll_hours = self.page_arg.as_deref() == Some("hours");
         let mut close = false;
         let mut check = false;
         let mut changed = false;
@@ -613,6 +614,77 @@ impl App {
                     ui.label(RichText::new("Turn on SNMP in your NAS settings first; the Performance page explains how for Synology, QNAP and UGREEN.").size(12.0).color(MUTED));
                 }
 
+                // Usual hours, learned by watching
+                ui.add_space(12.0);
+                section(ui, "USUAL HOURS");
+                if scroll_hours {
+                    ui.scroll_to_cursor(Some(Align::TOP));
+                }
+                {
+                    let hp = &d.hours;
+                    let (_, now_hour) = crate::hours::local_day_hour(now());
+                    let w = ui.available_width().min(340.0);
+                    let cell = w / 24.0;
+                    let (rect, resp) = ui.allocate_exact_size(vec2(w, 22.0), Sense::hover());
+                    let p = ui.painter();
+                    let mut hovered = None;
+                    for h in 0..24 {
+                        let r = egui::Rect::from_min_size(pos2(rect.left() + h as f32 * cell, rect.top()), vec2(cell - 1.5, 22.0));
+                        let col = match hp.rate(h) {
+                            None => CARD_HI,
+                            Some(x) => {
+                                let k = (x * 1.4).clamp(0.08, 1.0);
+                                Color32::from_rgb(
+                                    (0x1A as f32 + (0x2E as f32 - 0x1A as f32) * k) as u8,
+                                    (0x24 as f32 + (0xC4 as f32 - 0x24 as f32) * k) as u8,
+                                    (0x35 as f32 + (0x6A as f32 - 0x35 as f32) * k) as u8,
+                                )
+                            }
+                        };
+                        p.rect_filled(r, 2.0, col);
+                        if h == now_hour {
+                            p.rect_stroke(r, 2.0, Stroke::new(1.5f32, GOLD), egui::StrokeKind::Inside);
+                        }
+                        if resp.hovered() && resp.hover_pos().map(|q| r.contains(q)).unwrap_or(false) {
+                            hovered = Some(h);
+                        }
+                    }
+                    for (h, t) in [(0usize, "12a"), (6, "6a"), (12, "12p"), (18, "6p")] {
+                        p.text(pos2(rect.left() + h as f32 * cell, rect.bottom() + 2.0), Align2::LEFT_TOP, t, FontId::proportional(10.0), FAINT);
+                    }
+                    ui.add_space(14.0);
+                    if let Some(h) = hovered {
+                        let txt = match hp.rate(h) {
+                            Some(x) => format!("{} to {}: around on {} of {} days ({:.0}%)", crate::hours::clock(h), crate::hours::clock(h + 1), hp.seen[h], hp.watched[h], x * 100.0),
+                            None => format!("{} to {}: not watched enough yet ({} days)", crate::hours::clock(h), crate::hours::clock(h + 1), hp.watched[h]),
+                        };
+                        resp.on_hover_text(txt);
+                    }
+                    if hp.learned() {
+                        let usual = hp.usual_text();
+                        ui.label(RichText::new(format!("Usually around {}{}", usual, if usual.ends_with('.') { "" } else { "." })).size(12.5));
+                    } else {
+                        ui.label(
+                            RichText::new(format!(
+                                "Still learning its usual hours ({} of about {} days). Grey hours haven't been watched enough yet, for example while this computer was asleep.",
+                                hp.days_watched().min(crate::hours::LEARN_DAYS),
+                                crate::hours::LEARN_DAYS
+                            ))
+                            .size(12.0)
+                            .color(MUTED),
+                        );
+                    }
+                }
+                if ui.checkbox(&mut d.hours_alerts, "Alert me when it's active at unusual times").changed() {
+                    changed = true;
+                }
+                {
+                    if ui.small_button("Forget its hours").on_hover_text("Start learning its usual hours again (for example after a change in routine)").clicked() {
+                        d.hours = Default::default();
+                        changed = true;
+                    }
+                }
+
                 // Recent events (state change timeline)
                 if !dev_events.is_empty() {
                     ui.add_space(12.0);
@@ -929,9 +1001,10 @@ impl App {
             }
         });
         ui.horizontal(|ui| {
-            for (i, l) in ["Alerts", "Tuning"].iter().enumerate() {
-                if ui.selectable_label(self.alerts_tab == i as u8, RichText::new(*l).strong()).clicked() {
-                    self.alerts_tab = i as u8;
+            let rule_count = s.settings.rules.len();
+            for (i, l) in [(0u8, "Alerts".to_string()), (2, format!("My rules ({})", rule_count)), (1, "Tuning".to_string())] {
+                if ui.selectable_label(self.alerts_tab == i, RichText::new(l).strong()).clicked() {
+                    self.alerts_tab = i;
                 }
             }
             ui.separator();
@@ -958,6 +1031,10 @@ impl App {
         ui.add_space(10.0);
         if self.alerts_tab == 1 {
             self.alert_tuning(ui, s);
+            return;
+        }
+        if self.alerts_tab == 2 {
+            self.rules_tab(ui, s);
             return;
         }
         let mut mute_kind: Option<String> = None;
@@ -1370,7 +1447,21 @@ impl App {
                     ui.checkbox(&mut s.settings.flash, "Flash the app in the taskbar (bounce it in the Dock on a Mac)");
                     ui.end_row();
                     ui.label("Pop-ups");
-                    ui.checkbox(&mut s.settings.notify_desktop, "Show a notification on this computer when the window isn't in front");
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut s.settings.notify_desktop, "Show a notification on this computer when the window isn't in front");
+                        if ui.small_button("Show a test pop-up").clicked() {
+                            crate::background::desktop_notify("HomeNet Watch test", "Pop-ups from HomeNet Watch look like this.");
+                            #[cfg(windows)]
+                            let msg = if crate::background::own_identity_ready() {
+                                "Test pop-up sent: it appears in the corner of the screen within a few seconds, under HomeNet Watch's name."
+                            } else {
+                                "Test pop-up sent: it appears in the corner of the screen within a few seconds. (Windows lists it under \"Windows PowerShell\" for now.)"
+                            };
+                            #[cfg(not(windows))]
+                            let msg = "Test pop-up sent. It appears within a few seconds.";
+                            self.toast = Some((msg.into(), Instant::now()));
+                        }
+                    });
                     ui.end_row();
                     ui.label("Quiet hours");
                     ui.horizontal(|ui| {
@@ -1386,6 +1477,10 @@ impl App {
             });
             ui.add_space(12.0);
             self.settings_away(ui, s);
+            ui.add_space(12.0);
+            self.settings_ha(ui, s);
+            ui.add_space(12.0);
+            self.settings_lists(ui, s);
             ui.add_space(12.0);
             flow_card(ui, "NAS & SYSTEM STATS", |ui| {
                 egui::Grid::new("perfset").num_columns(2).spacing([24.0, 12.0]).show(ui, |ui| {

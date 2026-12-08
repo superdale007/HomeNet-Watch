@@ -300,6 +300,8 @@ mod tests {
             traffic: Traffic::default(),
             last_gateway: None,
             gateway_mac: None,
+            wifi: Default::default(),
+            wifi_live: Default::default(),
         }
     }
 
