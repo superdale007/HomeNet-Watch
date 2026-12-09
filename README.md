@@ -62,4 +62,4 @@ GPL-3.0. See [LICENSE](LICENSE).
 
 ## Support
 
-HomeNet Watch is made by **DDID: [DaleDumbsITDown.com](https://daledumbsitdown.com)**. If it helps you out, you can buy me a coffee on [Ko-fi](https://ko-fi.com/superdale) or via PayPal (@dalemeredith).
+HomeNet Watch is made by **DDID: [DaleDumbsITDown.com](https://daledumbsitdown.com)**. If it helps you out, you can buy me an Energy Drink on [Ko-fi](https://ko-fi.com/superdale) or via PayPal (@dalemeredith).
