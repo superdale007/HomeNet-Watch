@@ -35,10 +35,10 @@ Grab the file for your computer from the [Releases](../../releases) page.
 | Your computer | File | How to start it |
 |---|---|---|
 | Windows 10 / 11 | `homenet-watch-windows-x86_64.exe` | Put it in a folder of your own (for example `Documents\HomeNet Watch`) and double-click it. |
-| Mac (Intel or Apple silicon) | `homenet-watch-macos-universal` | In Terminal: `chmod +x homenet-watch-macos-universal`, then right-click the file and choose **Open**. |
+| Mac (Intel or Apple silicon) | `homenet-watch-macos-universal` | In Terminal: `chmod +x homenet-watch-macos-universal`, then double-click it. The first time, see the security note below. |
 | Linux (64-bit PC) | `homenet-watch-linux-x86_64` | `chmod +x homenet-watch-linux-x86_64`, then run it. Needs `ping` and `curl`. |
 
-**Seeing "Windows protected your PC" or a Mac security message?** HomeNet Watch isn't code-signed yet. On Windows, click **More info** then **Run anyway**. On a Mac, right-click and choose **Open**, or go to **System Settings > Privacy & Security** and click **Open Anyway**. You only need to do this once.
+**Seeing "Windows protected your PC" or a Mac security message?** HomeNet Watch isn't code-signed yet. On Windows, click **More info** then **Run anyway**. On a Mac, try to open it once, then go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**. (On macOS 14 Sonoma or older, you can also right-click the file and choose **Open**.) You only need to do this once.
 
 **Tip:** keep it out of Program Files. In a folder of your own, it can update itself with one click.
 
