@@ -8,6 +8,9 @@ mod categories;
 mod dnswatch;
 mod report;
 mod sha256;
+mod exposure;
+mod headless;
+mod webui;
 mod lists;
 #[cfg(windows)]
 mod winlink;
@@ -45,6 +48,9 @@ fn main() -> eframe::Result<()> {
     let mut screenshot: Option<PathBuf> = None;
     let mut page: Option<String> = None;
     let mut background_start = false;
+    let mut headless_mode = false;
+    let mut set_password = false;
+    let mut web_port: Option<u16> = None;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -58,6 +64,28 @@ fn main() -> eframe::Result<()> {
             }
             // Started with the computer: begin hidden, watching in the background.
             "--background" => background_start = true,
+            // No window (a Raspberry Pi or any always-on computer); use the web page.
+            "--headless" | "--server" => headless_mode = true,
+            "--set-web-password" => set_password = true,
+            "--web-port" if i + 1 < args.len() => {
+                web_port = args[i + 1].parse().ok();
+                i += 1;
+            }
+            // Started again after an update: give the old copy a moment to close.
+            "--after-restart" => std::thread::sleep(std::time::Duration::from_secs(2)),
+            "--help" | "-h" => {
+                println!(
+                    "HomeNet Watch {} by DDID
+
+  homenet-watch                       open the window
+  homenet-watch --headless            run without a window (Raspberry Pi); use the web page
+  homenet-watch --set-web-password    set the web page password (type it, then Enter)
+  homenet-watch --headless --web-port 8080   choose the web page's port
+  homenet-watch --background          start hidden (used when starting with the computer)",
+                    env!("CARGO_PKG_VERSION")
+                );
+                return Ok(());
+            }
             // Troubleshooting: print what a device reports over SNMP, then exit.
             //   --snmp-probe <ip> [community]
             //   --snmp-probe <ip> v3 <user> <MD5|SHA1|SHA256|none> <auth password> <DES|AES|none> <privacy password>
@@ -93,6 +121,13 @@ fn main() -> eframe::Result<()> {
             _ => {}
         }
         i += 1;
+    }
+
+    if set_password {
+        std::process::exit(headless::set_password_from_stdin());
+    }
+    if headless_mode {
+        std::process::exit(headless::run(web_port));
     }
 
     // Only one copy at a time: a second start just brings the running one to the front.

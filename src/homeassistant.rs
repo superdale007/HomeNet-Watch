@@ -419,12 +419,18 @@ pub fn suggestions(s: &Shared) -> Vec<(String, String)> {
         .collect()
 }
 
+/// A sample state for other modules' tests.
+#[cfg(test)]
+pub fn tests_shared() -> Shared {
+    tests::shared()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::Device;
 
-    fn shared() -> Shared {
+    pub fn shared() -> Shared {
         let mut nas = Device::new(7, "Synology".into(), "10.0.0.9".parse().unwrap(), DeviceKind::Storage);
         nas.status = Status::Up;
         nas.last_seen = Some(now());

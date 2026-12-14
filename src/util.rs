@@ -61,3 +61,26 @@ pub fn restart_as_admin() -> bool {
     let r = unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), exe.as_ptr(), std::ptr::null(), std::ptr::null(), 1) };
     r as isize > 32
 }
+
+/// This computer's network name (for "http://name.local" addresses).
+pub fn hostname() -> String {
+    for var in ["COMPUTERNAME", "HOSTNAME"] {
+        if let Ok(h) = std::env::var(var) {
+            if !h.trim().is_empty() {
+                return h.trim().to_string();
+            }
+        }
+    }
+    #[cfg(unix)]
+    {
+        if let Ok(h) = std::fs::read_to_string("/etc/hostname") {
+            if !h.trim().is_empty() {
+                return h.trim().to_string();
+            }
+        }
+        if let Ok(o) = std::process::Command::new("hostname").output() {
+            return String::from_utf8_lossy(&o.stdout).trim().to_string();
+        }
+    }
+    String::new()
+}

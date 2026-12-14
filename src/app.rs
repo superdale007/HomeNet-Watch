@@ -7,6 +7,8 @@ mod pages;
 mod settings_away;
 mod settings_ha;
 mod settings_lists;
+mod settings_web;
+mod exposure_page;
 mod update_popup;
 mod rules_page;
 mod wifi_page;
@@ -40,6 +42,7 @@ pub(crate) enum Page {
     Settings,
     About,
     Wifi,
+    Exposure,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -125,6 +128,9 @@ pub struct App {
     /// Scroll Settings to the Home Assistant section (frames left)
     scroll_to_ha: u8,
     scroll_to_lists: u8,
+    scroll_to_web: u8,
+    /// Web page password being typed (twice)
+    web_pass: [String; 2],
     sel_country: Option<String>,
     traffic_range: i64,
     scrub: f32,
@@ -153,46 +159,53 @@ pub(crate) fn status_rank(s: Status) -> u8 {
     }
 }
 
+/// Load the saved devices, settings and history into the shared state (used by the window
+/// and by the no-window mode). Also says whether the network should be scanned now.
+pub fn build_shared(persist: bool) -> (Shared, bool) {
+    let saved = load();
+    let local_ip = net::local_ipv4();
+    let gateway = net::default_gateway();
+    let mut shared = Shared {
+        devices: saved.devices,
+        events: saved.events.into_iter().collect::<VecDeque<_>>(),
+        settings: saved.settings.unwrap_or_default(),
+        scan: ScanState { last_finished: saved.last_scan, ..Default::default() },
+        next_id: saved.next_id,
+        local_ip,
+        gateway,
+        dirty: false,
+        persist,
+        check_now: true,
+        attention: false,
+        external_ip: None,
+        window_active: true,
+        traffic: crate::traffic::Traffic { saved: crate::traffic::load(), ..Default::default() },
+        last_gateway: saved.last_gateway,
+        gateway_mac: saved.gateway_mac,
+        wifi: saved.wifi,
+        wifi_live: Default::default(),
+    };
+    let first_run = shared.devices.is_empty();
+    if first_run {
+        let id = shared.take_id();
+        let mut inet = Device::new(id, "Internet".into(), std::net::Ipv4Addr::new(1, 1, 1, 1), DeviceKind::Internet);
+        inet.notes = "Checks a public address to tell whether your internet connection works.".into();
+        inet.dns_name = "example.com".into();
+        shared.devices.push(inet);
+        if let Some(gw) = gateway {
+            let id = shared.take_id();
+            shared.devices.push(Device::new(id, "Home router".into(), gw, DeviceKind::Router));
+        }
+        shared.add_event(Severity::Info, None, "Welcome! Looking for devices on your home network.".into());
+    }
+    let need_scan = first_run || shared.scan.last_finished.is_none();
+    (shared, need_scan)
+}
+
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, screenshot: Option<PathBuf>, page: Option<String>, background_start: bool) -> Self {
         apply(&cc.egui_ctx);
-        let saved = load();
-        let local_ip = net::local_ipv4();
-        let gateway = net::default_gateway();
-        let mut shared = Shared {
-            devices: saved.devices,
-            events: saved.events.into_iter().collect::<VecDeque<_>>(),
-            settings: saved.settings.unwrap_or_default(),
-            scan: ScanState { last_finished: saved.last_scan, ..Default::default() },
-            next_id: saved.next_id,
-            local_ip,
-            gateway,
-            dirty: false,
-            persist: screenshot.is_none(),
-            check_now: true,
-            attention: false,
-            external_ip: None,
-            window_active: true,
-            traffic: crate::traffic::Traffic { saved: crate::traffic::load(), ..Default::default() },
-            last_gateway: saved.last_gateway,
-            gateway_mac: saved.gateway_mac,
-            wifi: saved.wifi,
-            wifi_live: Default::default(),
-        };
-        let first_run = shared.devices.is_empty();
-        if first_run {
-            let id = shared.take_id();
-            let mut inet = Device::new(id, "Internet".into(), std::net::Ipv4Addr::new(1, 1, 1, 1), DeviceKind::Internet);
-            inet.notes = "Checks a public address to tell whether your internet connection works.".into();
-            inet.dns_name = "example.com".into();
-            shared.devices.push(inet);
-            if let Some(gw) = gateway {
-                let id = shared.take_id();
-                shared.devices.push(Device::new(id, "Home router".into(), gw, DeviceKind::Router));
-            }
-            shared.add_event(Severity::Info, None, "Welcome! Looking for devices on your home network.".into());
-        }
-        let need_scan = first_run || shared.scan.last_finished.is_none();
+        let (shared, need_scan) = build_shared(screenshot.is_none());
         let shared = Arc::new(Mutex::new(shared));
         monitor::start_monitor(shared.clone(), cc.egui_ctx.clone());
         crate::traffic::start(shared.clone(), cc.egui_ctx.clone());
@@ -206,6 +219,7 @@ impl App {
             crate::notify::start(shared.clone());
             crate::homeassistant::start(shared.clone(), cc.egui_ctx.clone());
             crate::lists::start(shared.clone());
+            crate::exposure::start(shared.clone());
         }
         #[cfg(any(windows, target_os = "macos"))]
         let tray = if screenshot.is_none() || std::env::var_os("HNW_TEST_TRAY").is_some() {
@@ -273,6 +287,9 @@ impl App {
             sh.settings.ha_user = "homenet".into();
             sh.settings.ha_pass = "example".into();
         }
+        if page.as_deref() == Some("forwards") {
+            crate::exposure::sample();
+        }
         // Test picture of the update pop-up: pretend a newer version was found.
         if page.as_deref() == Some("update-popup") {
             let mut u = update_state.lock().unwrap();
@@ -295,6 +312,8 @@ impl App {
         if want_check {
             crate::update::check(update_state.clone(), cc.egui_ctx.clone());
         }
+        // The web page (if turned on in Settings)
+        crate::webui::start(shared.clone(), cc.egui_ctx.clone(), update_state.clone());
         if need_scan {
             monitor::start_scan(shared.clone(), cc.egui_ctx.clone());
         }
@@ -309,6 +328,7 @@ impl App {
             Some("hours") => Page::Devices,
             Some("rules") => Page::Alerts,
             Some("wifi") | Some("wifi-cable") => Page::Wifi,
+            Some("forwards") => Page::Exposure,
             Some("performance") => Page::Performance,
             Some("traffic") => Page::Traffic,
             Some("apps") | Some("countries") | Some("destinations") | Some("lookups") => Page::Apps,
@@ -317,7 +337,7 @@ impl App {
             Some("about") => Page::About,
             Some("alerts") => Page::Alerts,
             Some("reports") => Page::Reports,
-            Some("settings") | Some("phone") | Some("home-assistant") | Some("lists") => Page::Settings,
+            Some("settings") | Some("phone") | Some("home-assistant") | Some("lists") | Some("web") => Page::Settings,
             Some("update-popup") | Some("start-menu") => Page::Dashboard,
             _ => Page::Dashboard,
         };
@@ -359,6 +379,8 @@ impl App {
             scroll_to_phone: if page_arg.as_deref() == Some("phone") { 4 } else { 0 },
             scroll_to_ha: if page_arg.as_deref() == Some("home-assistant") { 4 } else { 0 },
             scroll_to_lists: if page_arg.as_deref() == Some("lists") { 4 } else { 0 },
+            scroll_to_web: if page_arg.as_deref() == Some("web") { 4 } else { 0 },
+            web_pass: [String::new(), String::new()],
             sel_country: None,
             traffic_range: 3600,
             scrub: 1.0,
@@ -481,6 +503,7 @@ impl eframe::App for App {
                 Page::Speed => self.speed(ui, &mut s),
                 Page::About => self.about(ui, &mut s),
                 Page::Wifi => self.wifi(ui, &mut s),
+                Page::Exposure => self.exposure(ui, &mut s),
                 Page::Alerts => self.alerts(ui, &mut s),
                 Page::Reports => self.reports(ui, &mut s),
                 Page::Settings => self.settings(ui, &mut s),
@@ -552,11 +575,13 @@ impl App {
                 let down = s.devices.iter().filter(|d| d.status == Status::Down).count();
                 let perf_issues = s.devices.iter().filter(|d| d.snmp && !d.problems.is_empty()).count();
                 let wifi_badge = crate::app::wifi_page::warnings(s);
+                let exposure_badge = crate::exposure::state().ports.iter().filter(|e| !e.gone && !e.expected).count();
                 let items = [
                     (Page::Dashboard, "🏠", "Dashboard", 0usize, BLUE),
                     (Page::Devices, "🖥", "Devices", down, RED),
                     (Page::Map, "🗺", "Network map", 0, BLUE),
                     (Page::Wifi, "📶", "Wi-Fi", wifi_badge, RED),
+                    (Page::Exposure, "🔓", "Port forwards", exposure_badge, AMBER),
                     (Page::Traffic, "📉", "Traffic", 0, BLUE),
                     (Page::Apps, "💻", "Apps & sites", 0, BLUE),
                     (Page::Insights, "💡", "Insights", 0, BLUE),

@@ -308,7 +308,7 @@ pub fn start(shared: SharedRef, ctx: eframe::egui::Context) {
                 tick += 1;
                 ctx.request_repaint();
 
-                if last_save.elapsed() > Duration::from_secs(60) {
+                if last_save.elapsed() > Duration::from_secs(if crate::model::low_writes() { 600 } else { 60 }) {
                     let snap = {
                         let mut s = shared.lock().unwrap();
                         if s.persist && s.traffic.dirty {

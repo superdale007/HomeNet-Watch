@@ -1,6 +1,6 @@
 [package]
 name = "homenet-watch"
-version = "0.14.0"
+version = "0.16.0"
 edition = "2021"
 description = "A home network monitor: find devices, watch them, map them, get alerts."
 

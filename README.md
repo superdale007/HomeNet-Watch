@@ -20,6 +20,9 @@ Everything stays on your computer. No accounts, no cloud, no nonsense. Just your
 - **Your own alert rules:** pick a device, a condition and a time window, for example "tell me if the NAS is down for 5 minutes".
 - **Your NAS:** storage space, disk health, temperatures, processor, and traffic over SNMP.
 - **Always on watch:** keeps running by the clock when the window is closed, can start with your computer, and can send alerts to your phone.
+- **What's open to the internet:** a Port forwards page shows which ports your router has opened to the internet and where each one goes, with an alert when a new one appears.
+- **Check it from your phone:** a password-protected web page lets you see the dashboard, devices and alerts from any phone or computer on your home network.
+- **Always-on Raspberry Pi version:** run HomeNet Watch around the clock on a Raspberry Pi 4 or 5, set up with one line.
 - **Home Assistant:** devices show up there by themselves through MQTT, ready for your automations.
 - **Extras:** plain-language insights, a speed test, weekly reports, a one-click Settings Checkup, backup and restore, and update pop-ups when a new version is ready.
 
@@ -37,6 +40,17 @@ Grab the file for your computer from the [Releases](../../releases) page.
 | Windows 10 / 11 | `homenet-watch-windows-x86_64.exe` | Put it in a folder of your own (for example `Documents\HomeNet Watch`) and double-click it. |
 | Mac (Intel or Apple silicon) | `homenet-watch-macos-universal` | In Terminal: `chmod +x homenet-watch-macos-universal`, then double-click it. The first time, see the security note below. |
 | Linux (64-bit PC) | `homenet-watch-linux-x86_64` | `chmod +x homenet-watch-linux-x86_64`, then run it. Needs `ping` and `curl`. |
+| Raspberry Pi (64-bit Raspberry Pi OS) | `homenet-watch-pi-setup.sh` | Run the one line below on the Pi. |
+
+### Raspberry Pi (always on)
+
+A computer that sleeps can't watch your network at night. A Raspberry Pi 4 or 5 running 64-bit Raspberry Pi OS (Lite is fine) can. Connect it to your router, open a terminal on the Pi (or ssh in), and run:
+
+```
+curl -fsSL https://github.com/superdale007/HomeNet-Watch/releases/latest/download/homenet-watch-pi-setup.sh | sudo bash
+```
+
+Pick a password for the web page when asked. When it finishes, it shows the address to open, like `http://raspberrypi.local:8080`. The setup checks the download's fingerprint, runs HomeNet Watch as its own limited user, and starts it whenever the Pi starts. Run the same line again to update or repair it.
 
 **Seeing "Windows protected your PC" or a Mac security message?** HomeNet Watch isn't code-signed yet. On Windows, click **More info** then **Run anyway**. On a Mac, try to open it once, then go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**. (On macOS 14 Sonoma or older, you can also right-click the file and choose **Open**.) You only need to do this once.
 

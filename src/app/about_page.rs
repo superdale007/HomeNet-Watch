@@ -12,6 +12,25 @@ pub(super) const SITE_URL: &str = "https://daledumbsitdown.com";
 /// Version history shown under "What's new" (newest first).
 const CHANGES: &[(&str, &[&str])] = &[
     (
+        "0.16",
+        &[
+            "New Port forwards page: what's open to the internet through your router, found by knocking on your outside address from inside (loopback) and by asking the router's UPnP list",
+            "Shows where each open port goes, a daily quick check, a Full check of all ports, and an Open to the internet alert for new ones",
+            "Fixed: the first network scan no longer reports every service a device already had as \"newly open\"",
+            "New open port alerts now say they're about your home network, and point out the router's own services",
+        ],
+    ),
+    (
+        "0.15",
+        &[
+            "Raspberry Pi version: runs without a window and watches around the clock, with a one-line setup that starts it with the Pi",
+            "Web page: open HomeNet Watch from a phone or another computer at home (password protected, home network only) with the dashboard, devices, alerts, Check and Scan buttons, and updates",
+            "The web page can also be turned on in the desktop app (Settings, Web page)",
+            "Saves less often without a window, so a Pi's memory card lasts longer",
+            "0.15.1: alert titles start with the device's name (its address is underneath), so you can tell which device without opening it",
+        ],
+    ),
+    (
         "0.14",
         &[
             "Lookup lists that refresh themselves weekly (Settings, Lookup lists): known-bad addresses, malware sites, phishing sites and device makers",

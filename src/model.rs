@@ -142,6 +142,16 @@ pub struct PortCheck {
 pub fn port_name(port: u16) -> &'static str {
     match port {
         21 => "FTP",
+        25565 => "Minecraft",
+        19132 => "Minecraft Bedrock",
+        51820 => "WireGuard VPN",
+        1194 => "OpenVPN",
+        27015 => "Game server (Steam)",
+        3724 => "Game server",
+        7777 => "Game server",
+        8443 | 4443 => "Secure web (alt)",
+        3074 => "Xbox Live",
+        25 => "Email (SMTP)",
         22 => "SSH",
         23 => "Telnet",
         53 => "DNS",
@@ -204,6 +214,12 @@ pub struct Device {
     pub downtime_secs: i64,
     #[serde(default)]
     pub open_ports_seen: Vec<u16>,
+    /// Every service port it has ever answered on (so a port that flickers isn't "new" again)
+    #[serde(default)]
+    pub ports_ever: Vec<u16>,
+    /// Its services have been looked at in a network scan at least once
+    #[serde(default)]
+    pub ports_scanned: bool,
     /// Room or group, e.g. "Office"
     #[serde(default)]
     pub group: String,
@@ -324,6 +340,8 @@ impl Device {
             outages: 0,
             downtime_secs: 0,
             open_ports_seen: vec![],
+            ports_ever: vec![],
+            ports_scanned: false,
             status: Status::Unknown,
             latency: None,
             fails_in_row: 0,
@@ -489,8 +507,8 @@ impl Event {
     }
 }
 
-pub const ALERT_KINDS: [&str; 24] = [
-    "offline", "back-online", "slow", "port-closed", "new-device", "departed", "unusual-hours", "address-changed", "gateway-change", "arp-spoof", "evil-twin", "new-open-port",
+pub const ALERT_KINDS: [&str; 25] = [
+    "offline", "back-online", "slow", "port-closed", "new-device", "departed", "unusual-hours", "address-changed", "gateway-change", "arp-spoof", "evil-twin", "port-forward", "new-open-port",
     "web-check", "dns-check", "nas-problem", "program-changed", "bad-address", "beacon", "dns-tunnel", "lateral", "rule", "speed", "scan", "other",
 ];
 
@@ -508,7 +526,8 @@ pub fn alert_info(kind: &str) -> AlertInfo {
         "gateway-change" => ("Router changed", "The address of your router (the way to the internet) changed. This happens with a new router or a different network, but can also mean something is pretending to be your router.", "If you didn't change anything, restart your router and check what's connected. Avoid entering passwords until it's explained.", "T1557"),
         "arp-spoof" => ("Possible router impersonation", "Another device on your network is answering for the router's address. This is how someone can secretly read traffic (\"ARP spoofing\").", "Unplug or disconnect unknown devices, restart the router, and change the Wi-Fi password. Use websites with https only until it's resolved.", "T1557.002"),
         "evil-twin" => ("Fake copy of your Wi-Fi", "A network nearby is using your Wi-Fi's name (or one made to look like it), or a new access point appeared under your name. Fake copies (\"evil twins\") trick devices into joining so someone can read their traffic or collect passwords.", "If you didn't add a router or mesh unit, don't join it, avoid typing passwords on Wi-Fi until it's gone, and check the Wi-Fi page. If it's yours, mark it as yours there.", "T1557.004"),
-        "new-open-port" => ("New open port", "A device started offering a network service it didn't before (for example remote access or file sharing).", "If you just set something up, fine. Otherwise check the device's settings and turn off services you don't use.", "T1133"),
+        "new-open-port" => ("New open port", "A device started offering a network service on your home network that it didn't offer before (for example remote access or file sharing). This is about the home side only: it doesn't mean the port is open to the internet. Port forwards to the internet are on the Port forwards page.", "If you just set something up, fine. Otherwise check the device's settings and turn off services you don't use.", "T1133"),
+        "port-forward" => ("Open to the internet", "A port on your router is reachable from the internet and passes visitors to a device at home (a port forward), or a program asked the router to open one for it (UPnP). Each one is a door from the internet into your home; that's fine for things you run on purpose, like a game server or VPN.", "If you set it up, mark it as expected on the Port forwards page. If not, remove the forward in your router's settings (and turn off UPnP if a program opened it).", "T1133"),
         "web-check" => ("Web page check", "A web page you asked to watch stopped loading or no longer shows what you expected.", "Open the page in a browser to see what's wrong.", ""),
         "dns-check" => ("Name lookup check", "A device you asked to watch couldn't look up web addresses (DNS). Websites won't load by name without it.", "Restart the router; if it keeps failing, try a different DNS server in the router's settings.", ""),
         "nas-problem" => ("Storage or system stats", "Your NAS or another device reported a problem: a disk, a storage pool, temperature, or a full volume.", "Open the Performance page for details. Replace failing disks soon and keep a backup.", ""),
@@ -593,6 +612,14 @@ pub struct Settings {
     pub rules: Vec<crate::rules::Rule>,
     /// Refresh the lookup lists (known-bad addresses and sites, device makers) every week
     pub lists_auto: bool,
+    /// The web page (open HomeNet Watch from a phone or another computer at home)
+    pub web_enabled: bool,
+    /// Check what's open to the internet once a day
+    pub exposure_auto: bool,
+    pub web_port: u16,
+    /// Salted SHA-256 of the web page password (the password itself is never stored)
+    pub web_pass_hash: String,
+    pub web_salt: String,
     /// Share devices, internet status and alerts with Home Assistant over MQTT
     pub ha_enabled: bool,
     /// The MQTT broker (Home Assistant's Mosquitto add-on): address and port
@@ -669,6 +696,11 @@ impl Default for Settings {
             shortcut_offered: false,
             rules: vec![],
             lists_auto: true,
+            web_enabled: false,
+            exposure_auto: true,
+            web_port: 8080,
+            web_pass_hash: String::new(),
+            web_salt: String::new(),
             ha_enabled: false,
             ha_host: String::new(),
             ha_port: 1883,
@@ -716,6 +748,13 @@ pub struct Saved {
     /// Your Wi-Fi networks and their access points (for spotting fake copies)
     #[serde(default)]
     pub wifi: crate::wifi::WifiSaved,
+}
+
+/// Running without a window (a Raspberry Pi): save less often so memory cards last.
+pub static LOW_WRITES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn low_writes() -> bool {
+    LOW_WRITES.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 pub struct Shared {

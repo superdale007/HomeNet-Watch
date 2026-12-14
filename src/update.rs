@@ -230,8 +230,14 @@ fn replace_file(exe: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
 
 /// Start the new version and close this one.
 pub fn restart() {
-    if let Ok(exe) = std::env::current_exe() {
-        let _ = std::process::Command::new(exe).spawn();
+    // Under a service manager (systemd on a Raspberry Pi) just stop: it starts the new version.
+    if std::env::var_os("INVOCATION_ID").is_none() {
+        if let Ok(exe) = std::env::current_exe() {
+            // same start options as now; the new copy waits a moment for this one to close
+            let mut args: Vec<String> = std::env::args().skip(1).filter(|a| a != "--after-restart").collect();
+            args.insert(0, "--after-restart".into());
+            let _ = std::process::Command::new(exe).args(&args).spawn();
+        }
     }
     std::process::exit(0);
 }

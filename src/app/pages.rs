@@ -1040,6 +1040,8 @@ impl App {
         let mut mute_kind: Option<String> = None;
         let mut goto: Option<u64> = None;
         let mut changed = false;
+        // Each device's current name and address, to show in the alert titles
+        let dev_info: std::collections::HashMap<u64, (String, std::net::Ipv4Addr)> = s.devices.iter().map(|d| (d.id, (d.name.clone(), d.ip))).collect();
         egui::Frame::new().fill(CARD).stroke(Stroke::new(1.0f32, BORDER)).corner_radius(10.0).inner_margin(6.0).show(ui, |ui| {
             ui.set_width(ui.available_width());
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -1073,14 +1075,34 @@ impl App {
                     };
                     p.circle_filled(rect.left_center() + vec2(32.0, 0.0), 14.0, col.linear_multiply(0.18));
                     p.text(rect.left_center() + vec2(32.0, 0.0), Align2::CENTER_CENTER, icon, FontId::proportional(14.0), col);
-                    p.text(rect.left_center() + vec2(58.0, -9.0), Align2::LEFT_CENTER, &e.message, FontId::proportional(14.0), TEXT);
+                    // Title: the device first (in white), then what happened; cut short with "…" before the buttons
+                    let device = e.device_id.and_then(|id| dev_info.get(&id).cloned());
+                    let name = device.as_ref().map(|d| d.0.clone()).unwrap_or_else(|| e.device_name.clone());
+                    let mut job = egui::text::LayoutJob::default();
+                    if name != "System" {
+                        job.append(&name, 0.0, egui::TextFormat { font_id: FontId::proportional(14.5), color: Color32::WHITE, ..Default::default() });
+                        job.append("  \u{2014}  ", 0.0, egui::TextFormat { font_id: FontId::proportional(14.0), color: FAINT, ..Default::default() });
+                    }
+                    job.append(&e.message, 0.0, egui::TextFormat { font_id: FontId::proportional(14.0), color: TEXT, ..Default::default() });
+                    job.wrap.max_width = (rect.width() - 58.0 - 280.0).max(120.0);
+                    job.wrap.max_rows = 1;
+                    job.wrap.break_anywhere = true;
+                    job.wrap.overflow_character = Some('\u{2026}');
+                    let galley = ui.fonts(|f| f.layout_job(job));
+                    let title_pos = rect.left_center() + vec2(58.0, -9.0 - galley.size().y / 2.0);
+                    p.galley(title_pos, galley, TEXT);
+                    // Under it: the device's address (or "System"), time, level and technique
+                    let first = match &device {
+                        Some((_, ip)) => ip.to_string(),
+                        None => e.device_name.clone(),
+                    };
                     p.text(
                         rect.left_center() + vec2(58.0, 10.0),
                         Align2::LEFT_CENTER,
                         if e.mitre().is_empty() {
-                            format!("{} · {} · {}", e.device_name, fmt_time(e.t), e.severity.label())
+                            format!("{} · {} · {}", first, fmt_time(e.t), e.severity.label())
                         } else {
-                            format!("{} · {} · {} · MITRE {}", e.device_name, fmt_time(e.t), e.severity.label(), e.mitre())
+                            format!("{} · {} · {} · MITRE {}", first, fmt_time(e.t), e.severity.label(), e.mitre())
                         },
                         FontId::proportional(11.5),
                         MUTED,
@@ -1481,6 +1503,8 @@ impl App {
             self.settings_ha(ui, s);
             ui.add_space(12.0);
             self.settings_lists(ui, s);
+            ui.add_space(12.0);
+            self.settings_web(ui, s);
             ui.add_space(12.0);
             flow_card(ui, "NAS & SYSTEM STATS", |ui| {
                 egui::Grid::new("perfset").num_columns(2).spacing([24.0, 12.0]).show(ui, |ui| {

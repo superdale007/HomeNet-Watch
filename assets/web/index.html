@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0E141F">
+<title>HomeNet Watch</title>
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <img src="/icon.png" alt="" class="logo">
+  <div class="brand">
+    <div class="name">HomeNet Watch</div>
+    <div class="by">by DDID <span id="where"></span></div>
+  </div>
+  <div class="actions">
+    <button id="btn-check">Check all now</button>
+    <button id="btn-scan" class="primary">Scan network</button>
+  </div>
+</header>
+
+<div id="banner" class="banner hidden"></div>
+<div id="update" class="update hidden"></div>
+
+<main>
+  <section class="cards">
+    <div class="card" id="c-internet"><div class="label">Internet</div><div class="big" id="v-internet">&hellip;</div><div class="sub" id="s-internet"></div></div>
+    <div class="card" id="c-online"><div class="label">Online</div><div class="big" id="v-online">&hellip;</div><div class="sub" id="s-online"></div></div>
+    <div class="card" id="c-attention"><div class="label">Need attention</div><div class="big" id="v-attention">&hellip;</div><div class="sub">slow or partly answering</div></div>
+    <div class="card" id="c-offline"><div class="label">Offline</div><div class="big" id="v-offline">&hellip;</div><div class="sub">not responding</div></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Alerts <span class="count" id="unseen"></span></h2>
+      <button id="btn-seen" class="small">Mark all as seen</button>
+    </div>
+    <ul id="alerts" class="alerts"></ul>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Devices</h2>
+      <div class="filters">
+        <button class="chip on" data-f="all">All</button>
+        <button class="chip" data-f="problem">Problems</button>
+        <input id="search" type="search" placeholder="Search name, address, room&hellip;">
+      </div>
+    </div>
+    <div id="devices" class="devices"></div>
+  </section>
+
+  <section class="panel small-print">
+    <div class="row">
+      <button id="btn-monitor" class="small">Pause monitoring</button>
+      <button id="btn-password" class="small">Change password</button>
+      <span id="speed"></span>
+    </div>
+    <p>This page refreshes by itself every 10 seconds. It only works inside your home network. <span id="ver"></span></p>
+  </section>
+</main>
+
+<div id="toast" class="toast hidden"></div>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -202,7 +202,8 @@ pub fn start_monitor(shared: SharedRef, ctx: eframe::egui::Context) {
                 }
             }
 
-            if last_save.elapsed() > Duration::from_secs(15) {
+            // Save changes (every 5 minutes without a window, to spare a Raspberry Pi's memory card)
+            if last_save.elapsed() > Duration::from_secs(if crate::model::low_writes() { 300 } else { 15 }) {
                 let saved = {
                     let mut s = shared.lock().unwrap();
                     if s.persist && s.dirty {
@@ -630,14 +631,24 @@ pub fn start_scan(shared: SharedRef, ctx: eframe::egui::Context) {
                 }
                 d.last_seen = Some(t);
                 d.departed = false;
-                // Services newly offered since the last scan
-                if !d.open_ports_seen.is_empty() || d.checks > 0 {
+                // Services newly offered on the home network. Only after its services were looked at
+                // in an earlier scan (the first look just records them), and only ports never seen before.
+                let looked_before = d.ports_scanned || !d.open_ports_seen.is_empty();
+                if looked_before {
+                    let router = Some(f.ip) == gateway;
                     for p in &f.open {
-                        if !d.open_ports_seen.contains(p) {
-                            events.push(("new-open-port", Severity::Warning, format!("Port {} ({}) is newly open", p, port_name(*p))));
+                        if !d.ports_ever.contains(p) && !d.open_ports_seen.contains(p) {
+                            let note = if router { " (the router's own service on its home side; not a forward to the internet)" } else { "" };
+                            events.push(("new-open-port", Severity::Warning, format!("Port {} ({}) is newly answering on your home network{}", p, port_name(*p), note)));
                         }
                     }
                 }
+                for p in d.open_ports_seen.iter().chain(f.open.iter()) {
+                    if !d.ports_ever.contains(p) {
+                        d.ports_ever.push(*p);
+                    }
+                }
+                d.ports_scanned = true;
                 d.open_ports_seen = f.open.clone();
                 let snap = d.clone();
                 for (k, sev, m) in events {
@@ -669,6 +680,8 @@ pub fn start_scan(shared: SharedRef, ctx: eframe::egui::Context) {
             d.last_seen = Some(t);
             d.auto_name = f.name.clone();
             d.open_ports_seen = f.open.clone();
+            d.ports_ever = f.open.clone();
+            d.ports_scanned = true;
             d.latency = f.ms;
             // It already shares system stats: read them.
             if f.snmp.is_some() {

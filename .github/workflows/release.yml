@@ -21,6 +21,9 @@ jobs:
             asset: homenet-watch-windows-x86_64.exe
           - os: ubuntu-22.04
             asset: homenet-watch-linux-x86_64
+          # Raspberry Pi (64-bit Raspberry Pi OS) and other ARM Linux
+          - os: ubuntu-22.04-arm
+            asset: homenet-watch-linux-aarch64
           - os: macos-15
             asset: homenet-watch-macos-universal
     runs-on: ${{ matrix.os }}
@@ -94,6 +97,9 @@ jobs:
 
       - name: Include the user guide
         run: cp docs/user-guide.html dist/HomeNet-Watch-User-Guide.html
+
+      - name: Include the Raspberry Pi setup (pointed at this repository)
+        run: sed "s#__REPO__#${{ github.repository }}#g" packaging/raspberry-pi/setup.sh > dist/homenet-watch-pi-setup.sh
 
       - name: Fingerprints (the app checks downloads against these)
         run: |

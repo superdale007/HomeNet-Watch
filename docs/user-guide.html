@@ -57,6 +57,9 @@
   <a class="sub" href="#about">About</a>
   <a href="#hours">Usual hours</a>
   <a href="#wifi">Fake Wi-Fi (evil twins)</a>
+  <a href="#forwards">Port forwards</a>
+  <a href="#pi">Raspberry Pi (always on)</a>
+  <a href="#webpage">Web page</a>
   <a href="#homeassistant">Home Assistant</a>
   <a href="#lists">Lookup lists</a>
   <a href="#background">Running in the background</a>
@@ -87,6 +90,7 @@
   <tr><th>Your computer</th><th>File</th><th>How to start it</th></tr>
   <tr><td>Windows 10 / 11</td><td><code>homenet-watch-windows-x86_64.exe</code></td><td>Put it in a folder of your own (for example <i>Documents\HomeNet Watch</i>) and double-click it.</td></tr>
   <tr><td>Mac (Intel or Apple silicon)</td><td><code>homenet-watch-macos-universal</code></td><td>In Terminal: <code>chmod +x homenet-watch-macos-universal</code>, then right-click the file → <b>Open</b>.</td></tr>
+  <tr><td>Raspberry Pi (64-bit Raspberry Pi OS)</td><td><code>homenet-watch-pi-setup.sh</code></td><td>One line on the Pi; see <a href="#pi">Raspberry Pi</a>.</td></tr>
   <tr><td>Linux (64-bit PC)</td><td><code>homenet-watch-linux-x86_64</code></td><td><code>chmod +x homenet-watch-linux-x86_64</code>, then run it. Needs <code>ping</code> and <code>curl</code> (installed on almost every system).</td></tr>
 </table>
 <div class="warn"><b>"Windows protected your PC" or a Mac security message</b>
@@ -253,6 +257,45 @@ Pause big downloads and streaming first. For your connection's full speed, test 
 <div class="note"><b>What it needs</b>
 A computer with Wi-Fi switched on (it can still be on a cable). On Windows 11, Windows lists nearby networks to apps only when <b>Location</b> is on: Settings &rarr; Privacy &amp; security &rarr; Location, including <i>Let desktop apps access your location</i>. HomeNet Watch doesn't use your location. On Linux it uses NetworkManager (nmcli); on a Mac, recent macOS versions may hide access point addresses, so only open copies and look-alike names can be spotted there.</div>
 
+<h2 id="pi">Raspberry Pi (always on)</h2>
+<p>A computer that sleeps can't watch your network at night. A <b>Raspberry Pi</b> (a Pi 4 or 5 is plenty) can run HomeNet Watch around the clock: the same checks, alerts, phone alerts, rules, Wi-Fi checks, lookup lists and Home Assistant connection, just without a window. You use it from the <a href="#webpage">web page</a> instead.</p>
+<h3>Setting it up</h3>
+<ol>
+  <li>Install <b>64-bit Raspberry Pi OS</b> (Lite is fine) with Raspberry Pi Imager, connect the Pi to your router (a cable is best) and switch it on.</li>
+  <li>Open a terminal on the Pi (or connect to it with <code>ssh</code>) and run this one line, using your project's GitHub address in place of OWNER/REPO:<br>
+  <code>curl -fsSL https://github.com/OWNER/REPO/releases/latest/download/homenet-watch-pi-setup.sh | sudo bash</code></li>
+  <li>Choose a password for the web page when asked.</li>
+  <li>When it finishes it shows the address to open, for example <code>http://192.168.1.50:8080</code> or <code>http://raspberrypi.local:8080</code>.</li>
+</ol>
+<p>The setup checks the download's fingerprint, runs HomeNet Watch as its own limited user (not as administrator), starts it whenever the Pi starts, and restarts it if it ever stops. Run the same line again to update or repair it. To take it off again, download the setup file and run it with <code>--remove</code> (your data stays in <code>/var/lib/homenet-watch</code>).</p>
+<div class="note"><b>Good to know</b>
+<ul>
+  <li>To spare the memory card, it saves every 5 minutes (and when the Pi shuts down properly) instead of every few seconds. A small USB SSD lasts longer still.</li>
+  <li>Apps &amp; sites shows the Pi's own programs, not your PC's. On a Pi the useful parts are devices, alerts, Wi-Fi, rules and Home Assistant.</li>
+  <li>To see what it's doing: <code>journalctl -u homenet-watch -f</code>. Alerts are written there too.</li>
+  <li>New versions appear on the web page with an <b>Install</b> button.</li>
+  <li>The Wi-Fi checks use the Pi's own Wi-Fi radio, so keep Wi-Fi switched on even if the Pi is on a cable.</li>
+</ul></div>
+
+<h2 id="webpage">Web page</h2>
+<p>Open HomeNet Watch from your phone or any computer at home. It shows the dashboard numbers, the alerts (with <span class="k">Mark all as seen</span>), every device with its status, and buttons for <span class="k">Check all now</span>, <span class="k">Scan network</span> and pausing monitoring. It refreshes every 10 seconds. On a phone, use your browser's "Add to Home screen" to get an icon.</p>
+<ul>
+  <li><b>On a Raspberry Pi</b> it's set up for you. <b>In the desktop app</b>: Settings &rarr; Web page, choose a password and tick <i>Turn on the web page</i>. Windows may ask whether HomeNet Watch can accept connections: allow it for private networks.</li>
+  <li><b>Password:</b> your browser asks once (any user name works). Only a scrambled fingerprint of the password is stored. Ten wrong tries lock that device out for 10 minutes. Change it with the page's <span class="k">Change password</span> button, or on the Pi by running the setup again.</li>
+  <li><b>Home network only:</b> it ignores anything from outside your home network. Don't forward its port on your router. The page isn't encrypted, so avoid using it on shared or public Wi-Fi.</li>
+</ul>
+
+<h2 id="forwards">Port forwards (open to the internet)</h2>
+<p>A port forward is a door from the internet into a device at home: a game server, a camera, a VPN. The <b>Port forwards</b> page shows which doors are open.</p>
+<ul>
+  <li><b>How it checks:</b> HomeNet Watch knocks on your outside address from inside your home. Most routers (UniFi included) pass the knock on exactly as they would for a visitor from the internet ("loopback"). It also asks the router for the forwards programs and consoles opened by themselves (<b>UPnP</b>). Nothing is sent to any outside service.</li>
+  <li><b>Check now</b> tries about 200 common ports plus any found before, and runs by itself once a day. <b>Full check</b> tries all 65,535 ports; do it once to find unusual ones (it takes a few minutes, and some routers' security features may notice it).</li>
+  <li><b>Goes to</b> shows the device the port leads to: exact for UPnP forwards, otherwise a best guess (a device answering on the same port). Click <span class="k">I know about this</span> for the ones you run on purpose.</li>
+  <li>You get an <b>Open to the internet</b> alert when a new port opens, or a program opens one through UPnP.</li>
+</ul>
+<div class="note"><b>Limits</b>
+Only TCP can be confirmed. Forwards that are UDP only (some games, WireGuard) won't show. A few routers don't do loopback; then nothing shows even if ports are forwarded. Your router's own services on its home side (its settings page, SSH for management, 8080 for a UniFi controller) are listed separately: they aren't forwards and normally can't be reached from the internet.</div>
+
 <h2 id="homeassistant">Home Assistant</h2>
 <p>HomeNet Watch can share what it knows with <b>Home Assistant</b>, so your smart home can act on it. It uses MQTT, Home Assistant's standard way for other programs to add devices, and everything appears by itself.</p>
 <h3>Setting it up</h3>
@@ -344,7 +387,8 @@ On Windows, SNMP v3 passwords are saved encrypted for your Windows account. On M
   <tr><td>Router changed</td><td>Your router's address changed.</td><td>Expected after a router swap. If you changed nothing, restart the router and check connected devices.</td></tr>
   <tr><td>Possible router impersonation</td><td>Another device answers for the router's address (ARP spoofing), a way to secretly read traffic.</td><td>Disconnect unknown devices, restart the router, change the Wi-Fi password.</td></tr>
   <tr><td>Fake copy of your Wi-Fi</td><td>A network nearby uses your Wi-Fi's name with no password, a new access point carries your name, or a name looks like yours.</td><td>Don't join it; avoid typing passwords on Wi-Fi until it's gone. If it's your own new mesh unit, mark it as yours on the Wi-Fi page.</td></tr>
-  <tr><td>New open port</td><td>A device started offering a new network service.</td><td>Fine if you just set something up; otherwise turn off services you don't use.</td></tr>
+  <tr><td>New open port</td><td>A device started offering a new network service <b>on your home network</b>. This isn't about the internet; see Port forwards for that.</td><td>Fine if you just set something up; otherwise turn off services you don't use.</td></tr>
+  <tr><td>Open to the internet</td><td>A port on your router now lets visitors from the internet through to a device at home (a port forward), or a program opened one by itself (UPnP).</td><td>Mark it as expected on the Port forwards page if you set it up; otherwise remove it in your router's settings and consider turning UPnP off.</td></tr>
   <tr><td>Web page / name lookup check</td><td>A page or DNS check you set up failed.</td><td>Open the page; restart the router for DNS problems.</td></tr>
   <tr><td>Storage or system stats</td><td>A disk, storage pool, full volume or temperature problem on your NAS.</td><td>See Performance; replace failing disks soon and keep a backup.</td></tr>
   <tr><td>Trusted program changed</td><td>A program you trusted has a different fingerprint.</td><td>If it just updated, trust the new version; if not, scan for malware.</td></tr>
