@@ -5,10 +5,17 @@ use super::*;
 // ───────────────────────────── devices ─────────────────────────────
 impl App {
     pub(super) fn devices(&mut self, ui: &mut Ui, s: &mut Shared) {
-        let n = s.devices.len();
+        let n = s.devices.iter().filter(|d| d.listed()).count();
         self.header(ui, s, "Devices", &format!("{} devices on your network", n), |this, ui, _s| {
             if ui.button("+  Add device").clicked() {
                 this.add = Some(AddDialog { ip: String::new(), name: String::new(), kind: DeviceKind::Unknown, error: String::new() });
+            }
+            let busy = crate::services::RUNNING.lock().unwrap().len();
+            if busy > 0 {
+                ui.label(RichText::new(format!("Identifying services ({} at work)\u{2026}", busy)).size(12.0).color(MUTED));
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+            } else if ui.button("Identify services").on_hover_text("Find out what's running on every device that's online (common ports). Takes a minute or two.").clicked() {
+                crate::services::identify_all(this.shared.clone(), ui.ctx().clone());
             }
         });
 
@@ -16,8 +23,12 @@ impl App {
             ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("🔎 Search name, address, maker…").desired_width(280.0));
             ui.add_space(10.0);
             let count = |f: Filter| s.devices.iter().filter(|d| filter_match(f, d)).count();
-            for (f, l) in [(Filter::All, "All"), (Filter::Online, "Online"), (Filter::Problems, "Needs attention"), (Filter::Offline, "Offline")] {
-                if ui.selectable_label(self.filter == f, format!("{} ({})", l, count(f))).clicked() {
+            for (f, l) in [(Filter::All, "All"), (Filter::Online, "Online"), (Filter::Problems, "Needs attention"), (Filter::Offline, "Offline"), (Filter::Hidden, "Hidden")] {
+                let c = count(f);
+                if f == Filter::Hidden && c == 0 && self.filter != Filter::Hidden {
+                    continue;
+                }
+                if ui.selectable_label(self.filter == f, format!("{} ({})", l, c)).on_hover_text(if f == Filter::Hidden { "Devices you hid: not watched, but remembered so they aren't reported as new again" } else { "" }).clicked() {
                     self.filter = f;
                 }
             }
@@ -36,6 +47,7 @@ impl App {
             }
         });
         ui.add_space(10.0);
+        self.review_card(ui, s);
 
         let q = self.search.to_lowercase();
         let gf = self.group_filter.clone();
@@ -181,8 +193,11 @@ impl App {
                     if !d.ports.is_empty() {
                         parts.push(format!("ports {}", d.ports.iter().map(|p| p.port.to_string()).collect::<Vec<_>>().join(", ")));
                     }
-                    if !d.alerts {
-                        parts.push("alerts off".into());
+                    match (d.alert_offline, d.alert_slow, d.alerts) {
+                        (false, false, false) => parts.push("alerts off".into()),
+                        (false, _, _) => parts.push("no offline alerts".into()),
+                        (true, false, _) => parts.push("no slow alerts".into()),
+                        _ => {}
                     }
                     pc.text(pos2(x(1) + 26.0, y + 9.0), Align2::LEFT_CENTER, parts.join(" · "), FontId::proportional(11.0), FAINT);
                     p.with_clip_rect(clip(2)).text(pos2(x(2), y), Align2::LEFT_CENTER, d.ip.to_string(), FontId::proportional(13.0), TEXT);
@@ -212,12 +227,36 @@ impl App {
 }
 
 fn filter_match(f: Filter, d: &Device) -> bool {
-    match f {
-        Filter::All => true,
-        Filter::Online => matches!(d.status, Status::Up | Status::Warning),
-        Filter::Problems => matches!(d.status, Status::Warning | Status::Down),
-        Filter::Offline => d.status == Status::Down,
+    if f == Filter::Hidden {
+        return d.hidden;
     }
+    d.listed()
+        && match f {
+            Filter::Online => matches!(d.status, Status::Up | Status::Warning),
+            Filter::Problems => matches!(d.status, Status::Warning | Status::Down),
+            Filter::Offline => d.status == Status::Down,
+            _ => true,
+        }
+}
+
+/// Add a device waiting for review (or a hidden one) to the watched list.
+pub(super) fn approve(d: &mut Device) {
+    d.pending = false;
+    d.hidden = false;
+    d.paused = false;
+    d.alerts = true;
+    d.alert_offline = d.kind.alerts_by_default();
+    d.alert_slow = true;
+}
+
+/// Hide a device: not watched or listed, but remembered so it isn't "new" again.
+pub(super) fn hide(d: &mut Device) {
+    d.pending = false;
+    d.hidden = true;
+    d.paused = true;
+    d.alerts = false;
+    d.alert_offline = false;
+    d.alert_slow = false;
 }
 
 fn check_state(ui: &mut Ui, st: &Option<Result<String, String>>) {
@@ -242,11 +281,15 @@ fn section(ui: &mut Ui, title: &str) {
 impl App {
     pub(super) fn detail(&mut self, ui: &mut Ui, s: &mut Shared, id: u64) {
         let slow_ms = s.settings.slow_ms as f32;
+        let s_slow_ms = s.settings.slow_ms;
         let scroll_hours = self.page_arg.as_deref() == Some("hours");
+        let scroll_services = self.page_arg.as_deref() == Some("services");
+        let mut identify: Option<bool> = None;
         let mut close = false;
         let mut check = false;
         let mut changed = false;
         let mut remove = false;
+        let mut ignore = false;
         let mut open_perf = false;
         let mut groups: Vec<String> = s.devices.iter().map(|d| d.group.trim().to_string()).filter(|g| !g.is_empty()).collect();
         groups.sort();
@@ -271,6 +314,28 @@ impl App {
                     });
                 });
                 ui.add_space(10.0);
+                // waiting for review, or hidden
+                if d.pending || d.hidden {
+                    egui::Frame::new().fill(AMBER.gamma_multiply(0.12)).corner_radius(8.0).inner_margin(10.0).show(ui, |ui| {
+                        ui.label(if d.pending { "New device, waiting for you: it's watched, but not in your list or on the map yet." } else { "Hidden: not watched or listed, but remembered so it isn't reported as new again." });
+                        ui.horizontal(|ui| {
+                            if ui.add(egui::Button::new(RichText::new(if d.pending { "Add" } else { "Show again" }).color(Color32::WHITE)).fill(Color32::from_rgb(0x2E, 0x6F, 0xD8))).clicked() {
+                                approve(d);
+                                d.status = Status::Unknown;
+                                d.last_check = None;
+                                changed = true;
+                            }
+                            if d.pending && ui.button("Hide").clicked() {
+                                hide(d);
+                                changed = true;
+                            }
+                            if ui.button("Ignore").on_hover_text("Forget it; it's reported as new again if it comes back").clicked() {
+                                ignore = true;
+                            }
+                        });
+                    });
+                    ui.add_space(8.0);
+                }
                 ui.horizontal(|ui| {
                     if ui.button("⟳  Check now").clicked() {
                         check = true;
@@ -381,7 +446,14 @@ impl App {
                 if ui.checkbox(&mut d.ping, "Answers to ping").changed() {
                     changed = true;
                 }
-                if ui.checkbox(&mut d.alerts, "Alert me when it goes offline or slows down").changed() {
+                ui.label(RichText::new("Alert me when it\u{2026}").size(12.5).color(MUTED));
+                if ui.checkbox(&mut d.alert_offline, "goes offline (and when it's back)").on_hover_text("Leave off for laptops, TVs and phones that switch off or leave the house").changed() {
+                    changed = true;
+                }
+                if ui.checkbox(&mut d.alert_slow, &format!("answers slowly (over {} ms several times in a row)", s_slow_ms)).changed() {
+                    changed = true;
+                }
+                if ui.checkbox(&mut d.alerts, "has other problems: a watched service stops, NAS trouble, active at an unusual time").changed() {
                     changed = true;
                 }
                 ui.label(RichText::new("Services (ports) to check:").size(12.5).color(MUTED));
@@ -614,6 +686,55 @@ impl App {
                     ui.label(RichText::new("Turn on SNMP in your NAS settings first; the Performance page explains how for Synology, QNAP and UGREEN.").size(12.0).color(MUTED));
                 }
 
+                // What's running on its ports
+                ui.add_space(12.0);
+                section(ui, "SERVICES");
+                if scroll_services {
+                    ui.scroll_to_cursor(Some(Align::TOP));
+                }
+                let running = crate::services::RUNNING.lock().unwrap().get(&id).cloned();
+                if d.services.is_empty() && running.is_none() {
+                    ui.label(RichText::new(if d.services_checked.is_some() { "No services answered." } else { "Not looked at closely yet. Identify services finds what's running on it (web pages, file sharing, media servers, remote access...)." }).size(12.0).color(MUTED));
+                }
+                for sv in &d.services {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(sv.port.to_string()).monospace().size(12.5).color(MUTED));
+                        if sv.web {
+                            let url = format!("{}://{}:{}/", if sv.secure { "https" } else { "http" }, d.ip, sv.port);
+                            if ui.link(RichText::new(&sv.name).strong()).on_hover_text(format!("Open {}", url)).clicked() {
+                                crate::util::open(&url);
+                            }
+                        } else {
+                            ui.label(RichText::new(&sv.name).strong());
+                        }
+                        if sv.secure {
+                            ui.label(RichText::new("encrypted").size(11.0).color(GREEN));
+                        }
+                    });
+                    if !sv.detail.is_empty() {
+                        ui.add(egui::Label::new(RichText::new(&sv.detail).size(11.5).color(FAINT)).wrap());
+                    }
+                }
+                match running {
+                    Some((done, total)) => {
+                        ui.add(egui::ProgressBar::new(if total > 0 { done as f32 / total as f32 } else { 0.0 }).desired_width(260.0).text(format!("Knocking on {} ports\u{2026}", total)));
+                        ui.ctx().request_repaint_after(std::time::Duration::from_millis(400));
+                    }
+                    None => {
+                        ui.horizontal(|ui| {
+                            if ui.button("Identify services").on_hover_text("Knocks on about 200 common ports (plus any extra ones from Settings) and asks each one what it is").clicked() {
+                                identify = Some(false);
+                            }
+                            if ui.small_button("All ports").on_hover_text("All 65,535 ports: finds services on unusual ports. Takes up to two minutes.").clicked() {
+                                identify = Some(true);
+                            }
+                        });
+                        if let Some(t) = d.services_checked {
+                            ui.label(RichText::new(format!("Looked at {}", ago(Some(t)))).size(11.0).color(FAINT));
+                        }
+                    }
+                }
+
                 // Usual hours, learned by watching
                 ui.add_space(12.0);
                 section(ui, "USUAL HOURS");
@@ -717,8 +838,21 @@ impl App {
         if remove {
             self.confirm_remove = Some(id);
         }
+        if ignore {
+            s.devices.retain(|d| d.id != id);
+            s.dirty = true;
+            self.selected = None;
+            return;
+        }
         if open_perf {
             self.page = Page::Performance;
+        }
+        if let Some(all) = identify {
+            let (shared, ctx) = (self.shared.clone(), ui.ctx().clone());
+            std::thread::spawn(move || {
+                crate::services::identify_device(&shared, id, all);
+                ctx.request_repaint();
+            });
         }
         if close {
             self.selected = None;
@@ -729,251 +863,7 @@ impl App {
     }
 }
 
-// ───────────────────────────── network map ─────────────────────────────
-impl App {
-    pub(super) fn map(&mut self, ui: &mut Ui, s: &mut Shared) {
-        let mut relayout = false;
-        self.header(ui, s, "Network map", "How your devices connect · drag to move · click for details", |_this, ui, s| {
-            if ui.button("✨  Arrange automatically").clicked() {
-                relayout = true;
-            }
-            ui.add_space(8.0);
-            for (v, l) in [(2u8, "Room"), (1, "Type"), (0, "None")] {
-                if ui.selectable_label(s.settings.map_group == v, l).clicked() {
-                    s.settings.map_group = v;
-                    s.dirty = true;
-                }
-            }
-            ui.label(RichText::new("Group by").color(MUTED));
-        });
-        if relayout {
-            for d in s.devices.iter_mut() {
-                d.map_pos = None;
-            }
-            s.dirty = true;
-        }
-
-        // legend
-        ui.horizontal(|ui| {
-            for (l, c) in [("Online", GREEN), ("Slow / partial", AMBER), ("Offline", RED), ("Checking", BLUE), ("Paused", GRAY)] {
-                let (r, _) = ui.allocate_exact_size(vec2(12.0, 16.0), Sense::hover());
-                ui.painter().circle_filled(r.center(), 4.5, c);
-                ui.label(RichText::new(l).size(12.0).color(MUTED));
-                ui.add_space(8.0);
-            }
-            ui.label(RichText::new("·  dashed line = offline").size(12.0).color(FAINT));
-        });
-        ui.add_space(6.0);
-
-        let router_id = s
-            .gateway
-            .and_then(|g| s.devices.iter().find(|d| d.ip == g && d.kind != DeviceKind::Internet))
-            .or_else(|| s.devices.iter().find(|d| d.kind == DeviceKind::Router))
-            .map(|d| d.id);
-        let inet_id = s.devices.iter().find(|d| d.kind == DeviceKind::Internet).map(|d| d.id);
-        let mut others: Vec<(u8, u32, u64)> = s
-            .devices
-            .iter()
-            .filter(|d| Some(d.id) != router_id && Some(d.id) != inet_id)
-            .map(|d| (d.kind as u8, u32::from(d.ip), d.id))
-            .collect();
-        others.sort();
-        let others: Vec<u64> = others.into_iter().map(|x| x.2).collect();
-        let auto: Vec<u64> = others.iter().cloned().filter(|id| s.device(*id).map(|d| d.map_pos.is_none()).unwrap_or(false)).collect();
-
-        let avail = ui.available_size();
-        let w = avail.x - 14.0;
-        let margin = 24.0;
-        let mut cols = (((w - 2.0 * margin) / 124.0).floor() as usize).max(2);
-        if cols % 2 == 1 {
-            cols -= 1; // even, so the trunk line runs between columns
-        }
-        // Group the auto-placed devices (by type or room); each group starts on a new row with a heading.
-        let mut groups: Vec<(String, Vec<u64>)> = vec![];
-        for id in &auto {
-            let Some(d) = s.device(*id) else { continue };
-            let key = match s.settings.map_group {
-                1 => d.kind.label().to_string(),
-                2 => if d.group.trim().is_empty() { "No room set".to_string() } else { d.group.trim().to_string() },
-                _ => String::new(),
-            };
-            match groups.iter_mut().find(|g| g.0 == key) {
-                Some(g) => g.1.push(*id),
-                None => groups.push((key, vec![*id])),
-            }
-        }
-        if s.settings.map_group == 2 {
-            groups.sort_by(|a, b| (a.0 == "No room set", a.0.to_lowercase()).cmp(&(b.0 == "No room set", b.0.to_lowercase())));
-        }
-        let group_gap = if s.settings.map_group == 0 { 0.0 } else { 34.0 };
-        let rows: usize = groups.iter().map(|g| (g.1.len() + cols - 1) / cols).sum();
-        let (top_inet, top_router, y0, row_h) = (58.0, 178.0, 318.0 + group_gap, 106.0);
-        let dragged_bottom = s.devices.iter().filter_map(|d| d.map_pos).map(|p| p[1] + 70.0).fold(0.0f32, f32::max);
-        let content_h = (y0 + rows as f32 * row_h + groups.len() as f32 * group_gap).max(avail.y - 4.0).max(dragged_bottom);
-        let cellw = (w - 2.0 * margin) / cols as f32;
-
-        let mut clicked: Option<u64> = None;
-        let mut drag: Option<(u64, egui::Pos2)> = None;
-        let mut bg_clicked = false;
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let (rect, bg_resp) = ui.allocate_exact_size(vec2(w, content_h), Sense::click());
-            bg_clicked = bg_resp.clicked();
-            let p = ui.painter_at(rect);
-            p.rect(rect, 12.0, Color32::from_rgb(0x10, 0x17, 0x24), Stroke::new(1.0f32, BORDER), StrokeKind::Inside);
-            let step = 28.0;
-            let mut gx = rect.left() + step;
-            while gx < rect.right() {
-                let mut gy = rect.top() + step;
-                while gy < rect.bottom() {
-                    p.circle_filled(pos2(gx, gy), 1.0, BORDER);
-                    gy += step;
-                }
-                gx += step;
-            }
-
-            // where everything goes
-            let cx = rect.center().x;
-            let mut pos: std::collections::HashMap<u64, egui::Pos2> = std::collections::HashMap::new();
-            for d in &s.devices {
-                if let Some(mp) = d.map_pos {
-                    pos.insert(d.id, rect.min + vec2(mp[0], mp[1]));
-                }
-            }
-            if let Some(id) = inet_id {
-                pos.entry(id).or_insert(pos2(cx, rect.top() + top_inet));
-            }
-            if let Some(id) = router_id {
-                pos.entry(id).or_insert(pos2(cx, rect.top() + top_router));
-            }
-            let mut headings: Vec<(String, f32)> = vec![];
-            let mut row_base = 0usize;
-            for (gi, (label, ids)) in groups.iter().enumerate() {
-                let gy = rect.top() + y0 + row_base as f32 * row_h + gi as f32 * group_gap;
-                if !label.is_empty() {
-                    headings.push((format!("{}  ·  {}", label, ids.len()), gy - 72.0));
-                }
-                for (i, id) in ids.iter().enumerate() {
-                    let row = i / cols;
-                    let col = i % cols;
-                    let in_row = (ids.len() - row * cols).min(cols);
-                    let x0 = rect.left() + margin + (cols - in_row) as f32 * cellw / 2.0;
-                    pos.insert(*id, pos2(x0 + (col as f32 + 0.5) * cellw, gy + row as f32 * row_h));
-                }
-                row_base += (ids.len() + cols - 1) / cols;
-            }
-            for (h, y) in &headings {
-                let r = egui::Rect::from_min_size(pos2(rect.left() + margin - 6.0, *y - 11.0), vec2(w - 2.0 * margin + 12.0, 22.0));
-                p.rect_filled(r, 6.0, CARD.linear_multiply(0.9));
-                p.text(pos2(r.left() + 10.0, r.center().y), Align2::LEFT_CENTER, h, FontId::proportional(12.5), GOLD);
-            }
-            let hub = router_id.and_then(|id| pos.get(&id).cloned()).unwrap_or(pos2(cx, rect.top() + top_router));
-
-            // links: internet to router, then elbow lines from the router to each device
-            if let (Some(id), Some(ip)) = (inet_id, inet_id.and_then(|id| pos.get(&id).cloned())) {
-                let st = s.device(id).map(|d| d.status).unwrap_or_default();
-                let path = [ip, hub];
-                if st == Status::Down {
-                    p.extend(egui::Shape::dashed_line(&path, Stroke::new(3.0f32, RED), 8.0, 6.0));
-                } else {
-                    p.line_segment(path, Stroke::new(3.0f32, BLUE.linear_multiply(0.8)));
-                }
-            }
-            let mut ordered: Vec<&Device> = others.iter().filter_map(|id| s.device(*id)).collect();
-            ordered.sort_by_key(|d| match d.status {
-                Status::Down => 3,
-                Status::Warning => 2,
-                Status::Paused => 0,
-                _ => 1,
-            });
-            for d in ordered {
-                let Some(pt) = pos.get(&d.id).cloned() else { continue };
-                let (c, wdt) = match d.status {
-                    Status::Down => (RED.linear_multiply(0.85), 1.8f32),
-                    Status::Warning => (AMBER.linear_multiply(0.7), 1.8),
-                    Status::Paused => (GRAY.linear_multiply(0.5), 1.4),
-                    _ => (Color32::from_rgb(0x2E, 0x50, 0x78), 1.6),
-                };
-                let bus_y = pt.y - 46.0;
-                let path = if bus_y > hub.y + 20.0 {
-                    vec![hub, pos2(hub.x, bus_y), pos2(pt.x, bus_y), pt]
-                } else {
-                    vec![hub, pt]
-                };
-                if d.status == Status::Down {
-                    p.extend(egui::Shape::dashed_line(&path, Stroke::new(wdt, c), 6.0, 5.0));
-                } else {
-                    p.add(egui::Shape::line(path, Stroke::new(wdt, c)));
-                }
-            }
-
-            // nodes
-            let time = ui.input(|i| i.time) as f32;
-            let max_chars = ((cellw - 10.0) / 6.8) as usize;
-            for d in &s.devices {
-                let Some(c) = pos.get(&d.id).cloned() else { continue };
-                let big = Some(d.id) == router_id || Some(d.id) == inet_id;
-                let r = if big { 30.0 } else { 21.0 };
-                let node_rect = egui::Rect::from_center_size(c, vec2(r * 2.0, r * 2.0));
-                let resp = ui.interact(node_rect, ui.id().with(("node", d.id)), Sense::click_and_drag());
-                let col = status_color(d.status);
-                let sel = self.selected == Some(d.id);
-                if sel {
-                    p.circle_filled(c, r + 9.0, BLUE.linear_multiply(0.2));
-                }
-                if d.status == Status::Down {
-                    let pulse = (time * 3.0).sin() * 0.5 + 0.5;
-                    p.circle_stroke(c, r + 4.0 + pulse * 4.0, Stroke::new(2.0f32, RED.linear_multiply(0.5 * (1.0 - pulse))));
-                    ui.ctx().request_repaint();
-                }
-                p.circle_filled(c, r, if resp.hovered() { CARD_HI } else { CARD });
-                p.circle_stroke(c, r, Stroke::new(if sel { 3.0f32 } else { 2.2 }, col));
-                p.text(c, Align2::CENTER_CENTER, d.kind.icon(), FontId::proportional(if big { 24.0 } else { 16.0 }), TEXT);
-                let badge = c + vec2(r * 0.72, -r * 0.72);
-                p.circle_filled(badge, 5.0, col);
-                p.circle_stroke(badge, 5.0, Stroke::new(1.5f32, BG));
-                let limit = if big { 30 } else { max_chars.max(8) };
-                let mut name = d.name.clone();
-                if name.chars().count() > limit {
-                    name = name.chars().take(limit - 1).collect::<String>() + "…";
-                }
-                p.text(c + vec2(0.0, r + 10.0), Align2::CENTER_CENTER, name, FontId::proportional(12.5), TEXT);
-                let sub = if d.kind == DeviceKind::Internet { ms(d.latency) } else { format!("{} · {}", d.ip, ms(d.latency)) };
-                p.text(c + vec2(0.0, r + 25.0), Align2::CENTER_CENTER, sub, FontId::proportional(10.5), MUTED);
-                let resp = resp.on_hover_text(format!(
-                    "{}\n{} · {}\n{} · {}\nUptime {}",
-                    d.name,
-                    d.kind.label(),
-                    d.ip,
-                    d.status.label(),
-                    ms(d.latency),
-                    d.uptime_pct().map(|v| format!("{:.1}%", v)).unwrap_or_else(|| "—".into())
-                ));
-                if resp.dragged() {
-                    let np = c + resp.drag_delta();
-                    let np = pos2(np.x.clamp(rect.left() + 30.0, rect.right() - 30.0), np.y.clamp(rect.top() + 30.0, rect.bottom() - 40.0));
-                    drag = Some((d.id, pos2(np.x - rect.left(), np.y - rect.top())));
-                }
-                if resp.clicked() {
-                    clicked = Some(d.id);
-                }
-            }
-            if s.devices.len() <= 2 && s.scan.running {
-                p.text(pos2(cx, rect.top() + y0), Align2::CENTER_CENTER, "Looking for devices…", FontId::proportional(15.0), MUTED);
-            }
-        });
-        if let Some((id, np)) = drag {
-            if let Some(d) = s.device_mut(id) {
-                d.map_pos = Some([np.x, np.y]);
-            }
-            s.dirty = true;
-        }
-        if let Some(id) = clicked {
-            self.selected = Some(id);
-        } else if bg_clicked {
-            self.selected = None;
-        }
-    }
-}
+// (The network map is in map_page.rs.)
 
 // ───────────────────────────── alerts ─────────────────────────────
 impl App {
@@ -1295,7 +1185,7 @@ impl App {
         });
         ui.add_space(gap);
 
-        let mut rows: Vec<&Device> = s.devices.iter().collect();
+        let mut rows: Vec<&Device> = s.devices.iter().filter(|d| d.listed()).collect();
         rows.sort_by(|a, b| a.uptime_pct().unwrap_or(101.0).total_cmp(&b.uptime_pct().unwrap_or(101.0)));
         let cols = [
             ("Device", 0.24),
@@ -1434,30 +1324,64 @@ impl App {
                     ui.add(egui::Slider::new(&mut s.settings.fails_before_alert, 1..=10).suffix(" missed checks"));
                     ui.end_row();
                     ui.label("New devices");
-                    ui.checkbox(&mut s.settings.alert_new_devices, "Alert me when a new device joins");
+                    ui.vertical(|ui| {
+                        ui.checkbox(&mut s.settings.alert_new_devices, "Alert me when a new device joins");
+                        ui.checkbox(&mut s.settings.review_new, "Let me review new devices first (Add, Hide or Ignore) before they join the list and map");
+                    });
+                    ui.end_row();
+                    // Set the offline / slow switches on every device at once (each device can still be changed in its details)
+                    let mut set: Option<(bool, u8)> = None; // (offline?, 0 all / 1 some / 2 none)
+                    ui.label("Offline alerts");
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button("Always-on devices only").on_hover_text("Router, internet, NAS, network gear, printers, cameras, smart-home gear. Not phones, tablets, laptops, TVs, speakers, consoles or unknown devices.").clicked() {
+                            set = Some((true, 1));
+                        }
+                        if ui.button("All devices").clicked() {
+                            set = Some((true, 0));
+                        }
+                        if ui.button("None").clicked() {
+                            set = Some((true, 2));
+                        }
+                    });
                     ui.end_row();
                     ui.label("Slow alerts");
-                    ui.checkbox(&mut s.settings.slow_important_only, "Only for the router, internet, NAS and network gear");
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button("All devices").clicked() {
+                            set = Some((false, 0));
+                        }
+                        if ui.button("Router, internet, NAS and network gear only").clicked() {
+                            set = Some((false, 1));
+                        }
+                        if ui.button("None").clicked() {
+                            set = Some((false, 2));
+                        }
+                    });
                     ui.end_row();
+                    if let Some((offline, which)) = set {
+                        let mut changed = 0;
+                        for d in s.devices.iter_mut().filter(|d| d.listed()) {
+                            let want = match which {
+                                0 => true,
+                                2 => false,
+                                _ if offline => d.kind.alerts_by_default(),
+                                _ => d.kind.important(),
+                            };
+                            let flag = if offline { &mut d.alert_offline } else { &mut d.alert_slow };
+                            if *flag != want {
+                                *flag = want;
+                                changed += 1;
+                            }
+                        }
+                        s.dirty = true;
+                        self.toast = Some((format!("Changed {} alerts on {} devices.", if offline { "offline" } else { "slow" }, changed), Instant::now()));
+                    }
                 });
                 ui.add_space(4.0);
                 ui.label(
-                    RichText::new("Phones, tablets, laptops, TVs, speakers and game consoles sleep or leave the house, so their \"went offline\" alerts start switched off. You can turn them on for each device.")
+                    RichText::new("These buttons set the switches on all your devices at once; you can still change any device in its details (Alert me when it goes offline / answers slowly). New devices start with offline alerts only for always-on gear, and slow alerts on.")
                         .size(12.0)
                         .color(MUTED),
                 );
-                if ui.button("Apply these quieter defaults to all my devices").on_hover_text("Sets each device's \"Alert me\" switch to the default for its type").clicked() {
-                    let mut changed = 0;
-                    for d in s.devices.iter_mut() {
-                        let want = d.kind.alerts_by_default();
-                        if d.alerts != want {
-                            d.alerts = want;
-                            changed += 1;
-                        }
-                    }
-                    s.dirty = true;
-                    self.toast = Some((format!("Updated alerts on {} devices.", changed), Instant::now()));
-                }
             });
             ui.add_space(12.0);
             flow_card(ui, "WHEN SOMETHING GOES WRONG", |ui| {
@@ -1530,6 +1454,14 @@ impl App {
             ui.add_space(12.0);
             flow_card(ui, "FINDING DEVICES", |ui| {
                 egui::Grid::new("sc").num_columns(2).spacing([24.0, 12.0]).show(ui, |ui| {
+                    ui.label("Extra ports to identify");
+                    ui.vertical(|ui| {
+                        if ui.add(egui::TextEdit::singleline(&mut s.settings.extra_ports).hint_text("e.g. 8096, 9000-9100").desired_width(200.0)).changed() {
+                            s.dirty = true;
+                        }
+                        ui.label(RichText::new("Unusual ports your own services use; Identify services looks at them too.").size(12.0).color(MUTED));
+                    });
+                    ui.end_row();
                     ui.label("Addresses to scan");
                     ui.horizontal(|ui| {
                         ui.add(egui::TextEdit::singleline(&mut s.settings.scan_range).desired_width(200.0));

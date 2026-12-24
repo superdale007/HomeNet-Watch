@@ -43,8 +43,12 @@ pub struct Exposed {
     pub last_seen: i64,
     /// The router also answers this port on its home side (its own service, or a forward)
     pub router_too: bool,
+    /// It's the router's own service (the same service answers at home), not a forward
+    pub router_own: bool,
     /// Where it seems to go (a device name and address), if known or guessed
     pub goes_to: String,
+    /// What answers there, as identified ("Plex Media Server", "Web page: title")
+    pub service: String,
     /// From the router's UPnP list (exact) rather than a guess
     pub exact: bool,
     /// You said you know about it
@@ -288,10 +292,17 @@ pub fn check(shared: &Arc<Mutex<Shared>>, full: bool) -> Result<String, String> 
 }
 
 fn run_check(shared: &Arc<Mutex<Shared>>, full: bool) -> Result<String, String> {
-    let (public, gateway, devices) = {
+    let (public, gateway, devices, known_services) = {
         let s = shared.lock().unwrap();
         let devices: Vec<(String, Ipv4Addr)> = s.devices.iter().filter(|d| d.kind != DeviceKind::Internet && Some(d.ip) != s.gateway).map(|d| (d.name.clone(), d.ip)).collect();
-        (s.external_ip.clone(), s.gateway, devices)
+        // services already identified at home, to recognise forwards whose inside port differs
+        let known_services: Vec<(String, Ipv4Addr, crate::services::Service)> = s
+            .devices
+            .iter()
+            .filter(|d| Some(d.ip) != s.gateway)
+            .flat_map(|d| d.services.iter().map(move |sv| (d.name.clone(), d.ip, sv.clone())))
+            .collect();
+        (s.external_ip.clone(), s.gateway, devices, known_services)
     };
     let name_of = |ip: &str| devices.iter().find(|d| d.1.to_string() == ip).map(|d| format!("{} ({})", d.0, d.1)).unwrap_or_else(|| ip.to_string());
 
@@ -320,9 +331,32 @@ fn run_check(shared: &Arc<Mutex<Shared>>, full: bool) -> Result<String, String> 
     let mut found: Vec<Exposed> = vec![];
     for p in &open {
         let router_too = gateway.map(|g| crate::net::tcp_open(g, *p, 500).is_some()).unwrap_or(false);
+        LIVE.lock().unwrap().message = format!("Finding out what answers on port {}\u{2026}", p);
+        let sv = crate::services::identify(public, *p);
+        let says = !sv.detail.is_empty() && !sv.detail.starts_with("answers, but");
+        let service = if says { format!("{} ({})", sv.name, sv.detail) } else { sv.name.clone() };
+        // the same service seen at home (same name and what it says about itself), on any port
+        let same: Vec<String> = known_services
+            .iter()
+            .filter(|(_, _, k)| says && k.name == sv.name && k.detail == sv.detail)
+            .map(|(n, ip, k)| format!("{} ({}) port {}", n, ip, k.port))
+            .collect();
         let mapped = upnp.iter().flatten().find(|f| f.ext_port == *p && f.proto.eq_ignore_ascii_case("TCP"));
+        // Knocking from inside also reaches the router's own services (SSH, DNS, its settings
+        // pages), which usually can't be reached from the internet. If the router answers the
+        // same port at home with the very same service, it's the router itself, not a forward.
+        if router_too && mapped.is_none() {
+            if let Some(g) = gateway {
+                let home = crate::services::identify(g, *p);
+                if home.name == sv.name && home.detail == sv.detail && home.secure == sv.secure {
+                    found.push(Exposed { port: *p, router_too, router_own: true, service, ..Default::default() });
+                    continue;
+                }
+            }
+        }
         let (goes_to, exact) = match mapped {
             Some(f) => (format!("{} port {}{}", name_of(&f.client), f.int_port, if f.desc.is_empty() { String::new() } else { format!(" \u{201c}{}\u{201d}", f.desc) }), true),
+            None if !same.is_empty() => (format!("probably {} (the same service answers there)", same.join(" or ")), false),
             None => {
                 // a device answering on the same port at home is a likely destination
                 let hit = std::thread::scope(|sc| {
@@ -332,7 +366,7 @@ fn run_check(shared: &Arc<Mutex<Shared>>, full: bool) -> Result<String, String> 
                 (if hit.is_empty() { String::new() } else { format!("probably {}", hit.join(" or ")) }, false)
             }
         };
-        found.push(Exposed { port: *p, router_too, goes_to, exact, ..Default::default() });
+        found.push(Exposed { port: *p, router_too, goes_to, exact, service, ..Default::default() });
     }
 
     // 4) compare with last time, alert, save
@@ -346,6 +380,8 @@ fn run_check(shared: &Arc<Mutex<Shared>>, full: bool) -> Result<String, String> 
                 e.last_seen = t;
                 e.gone = false;
                 e.router_too = f.router_too;
+                e.router_own = f.router_own;
+                e.service = f.service.clone();
                 if !f.goes_to.is_empty() || f.exact {
                     e.goes_to = f.goes_to.clone();
                     e.exact = f.exact;
@@ -355,8 +391,8 @@ fn run_check(shared: &Arc<Mutex<Shared>>, full: bool) -> Result<String, String> 
                 let mut e = f.clone();
                 e.first_seen = t;
                 e.last_seen = t;
-                if !first {
-                    alerts.push((Severity::Warning, format!("Port {} ({}) is now open to the internet{}.", f.port, port_name(f.port), if f.goes_to.is_empty() { String::new() } else { format!(": it goes to {}", f.goes_to) })));
+                if !first && !f.router_own {
+                    alerts.push((Severity::Warning, format!("Port {} ({}) is now open to the internet{}.", f.port, if f.service.is_empty() { port_name(f.port).to_string() } else { f.service.clone() }, if f.goes_to.is_empty() { String::new() } else { format!(": it goes to {}", f.goes_to) })));
                 }
                 st.ports.push(e);
             }
@@ -366,7 +402,7 @@ fn run_check(shared: &Arc<Mutex<Shared>>, full: bool) -> Result<String, String> 
     for e in st.ports.iter_mut() {
         if ports.contains(&e.port) && !open.contains(&e.port) && !e.gone {
             e.gone = true;
-            if !first {
+            if !first && !e.router_own {
                 alerts.push((Severity::Info, format!("Port {} ({}) is no longer open to the internet.", e.port, port_name(e.port))));
             }
         }
@@ -396,17 +432,18 @@ fn run_check(shared: &Arc<Mutex<Shared>>, full: bool) -> Result<String, String> 
     if full {
         st.last_full = t;
     }
-    let open_now: Vec<String> = st.ports.iter().filter(|e| !e.gone).map(|e| format!("{} ({})", e.port, port_name(e.port))).collect();
+    let open_now: Vec<String> = st.ports.iter().filter(|e| !e.gone && !e.router_own).map(|e| format!("{} ({})", e.port, port_name(e.port))).collect();
     if first && !open_now.is_empty() {
         alerts.push((Severity::Warning, format!("{} port{} open to the internet through your router: {}. See the Port forwards page.", open_now.len(), if open_now.len() == 1 { " is" } else { "s are" }, open_now.join(", "))));
     }
     st.checked_once = true;
     save(&st);
     let summary = format!(
-        "Checked {} port{}: {} open to the internet{}.",
+        "Checked {} port{}: {} open to the internet, {} the router's own (home side){}.",
         ports.len(),
         if ports.len() == 1 { "" } else { "s" },
-        open.len(),
+        found.iter().filter(|f| !f.router_own).count(),
+        found.iter().filter(|f| f.router_own).count(),
         match &upnp {
             Some(l) => format!(", {} UPnP forward{}", l.len(), if l.len() == 1 { "" } else { "s" }),
             None => String::new(),
@@ -466,14 +503,27 @@ mod tests {
 /// Sample results for test pictures (kept in memory only, never saved).
 pub fn sample() {
     let t = now();
-    let e = |port: u16, goes: &str, router_too: bool, expected: bool| Exposed { port, first_seen: t - 9 * 86400, last_seen: t, router_too, goes_to: goes.into(), exact: false, expected, gone: false };
+    let e = |port: u16, service: &str, goes: &str, router_too: bool, expected: bool| Exposed {
+        port,
+        first_seen: t - 9 * 86400,
+        last_seen: t,
+        router_too,
+        router_own: false,
+        goes_to: goes.into(),
+        service: service.into(),
+        exact: false,
+        expected,
+        gone: false,
+    };
     *STATE.lock().unwrap() = State {
         ports: vec![
-            e(80, "probably game-server (192.168.1.10)", true, true),
-            e(443, "probably game-server (192.168.1.10)", true, true),
-            e(3724, "probably game-server (192.168.1.10)", false, false),
-            e(25565, "probably game-server (192.168.1.10)", false, true),
-            e(8085, "", false, false),
+            e(80, "Web page (Game portal \u{b7} server: nginx)", "probably game-server (192.168.1.10) port 880 (the same service answers there)", true, true),
+            e(443, "Secure web page (Game portal \u{b7} certificate: game.example)", "probably game-server (192.168.1.10) port 4443 (the same service answers there)", true, true),
+            e(3724, "Game server", "probably game-server (192.168.1.10)", false, false),
+            e(25565, "Minecraft", "probably game-server (192.168.1.10)", false, true),
+            e(8085, "", "", false, false),
+            Exposed { port: 22, router_too: true, router_own: true, service: "SSH (OpenSSH) (OpenSSH_8.4p1)".into(), first_seen: t, last_seen: t, ..Default::default() },
+            Exposed { port: 8443, router_too: true, router_own: true, service: "UniFi (UniFi Network · certificate: unifi)".into(), first_seen: t, last_seen: t, ..Default::default() },
         ],
         upnp: vec![],
         upnp_on: Some(false),
@@ -498,5 +548,23 @@ mod live {
         let t = std::time::Instant::now();
         let open = super::knock(ip, super::COMMON, 900);
         println!("loopback knock on {} common ports: open {:?} in {:.1}s", super::COMMON.len(), open, t.elapsed().as_secs_f32());
+    }
+}
+
+#[cfg(test)]
+mod live_own {
+    // Real network, read only: cargo test exposure::live_own -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn router_own_or_forward() {
+        let ip: std::net::Ipv4Addr = crate::web::external_ip().unwrap().parse().unwrap();
+        let gw = crate::net::default_gateway().unwrap();
+        for p in super::knock(ip, super::COMMON, 900) {
+            let outside = crate::services::identify(ip, p);
+            let router_too = crate::net::tcp_open(gw, p, 500).is_some();
+            let home = if router_too { Some(crate::services::identify(gw, p)) } else { None };
+            let own = home.as_ref().map(|h| h.name == outside.name && h.detail == outside.detail && h.secure == outside.secure).unwrap_or(false);
+            println!("{:>5}  {:<28} [{}]  -> {}", p, outside.name, outside.detail, if own { "router's own" } else { "forward" });
+        }
     }
 }

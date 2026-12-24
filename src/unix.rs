@@ -182,6 +182,9 @@ pub fn curl(url: &str, o: crate::web::Opts) -> Result<crate::web::Response, Stri
     if let Some(ct) = o.content_type {
         cmd.args(["-H", &format!("Content-Type: {}", ct)]);
     }
+    if o.insecure {
+        cmd.arg("-k");
+    }
     if o.body.is_some() {
         cmd.args(["--data-binary", "@-"]);
     }

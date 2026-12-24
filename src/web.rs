@@ -11,6 +11,8 @@ pub struct Opts<'a> {
     pub on_bytes: Option<&'a mut dyn FnMut(u64) -> bool>,
     /// Don't keep the body (speed tests), only count it.
     pub discard: bool,
+    /// Accept self-made certificates (home devices' own pages; only for identifying them)
+    pub insecure: bool,
 }
 
 pub struct Response {
@@ -77,6 +79,10 @@ pub fn request(url: &str, mut o: Opts) -> Result<Response, String> {
         if req.is_null() {
             close();
             return Err("could not prepare the request".into());
+        }
+        if o.insecure {
+            let flags: u32 = SECURITY_FLAG_IGNORE_UNKNOWN_CA | SECURITY_FLAG_IGNORE_CERT_DATE_INVALID | SECURITY_FLAG_IGNORE_CERT_CN_INVALID | SECURITY_FLAG_IGNORE_CERT_WRONG_USAGE;
+            WinHttpSetOption(req, WINHTTP_OPTION_SECURITY_FLAGS, &flags as *const u32 as *const _, 4);
         }
         let headers = o.content_type.map(|c| w(&format!("Content-Type: {}\r\n", c)));
         let (hp, hl) = match &headers {

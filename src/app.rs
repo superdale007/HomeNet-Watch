@@ -9,6 +9,8 @@ mod settings_ha;
 mod settings_lists;
 mod settings_web;
 mod exposure_page;
+mod map_page;
+mod review_page;
 mod update_popup;
 mod rules_page;
 mod wifi_page;
@@ -51,6 +53,8 @@ pub(crate) enum Filter {
     Online,
     Problems,
     Offline,
+    /// Devices you hid
+    Hidden,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -143,6 +147,12 @@ pub struct App {
     alerts_tab: u8,
     /// The alert rule being made or changed
     rule_edit: Option<crate::rules::Rule>,
+    /// Map: the room box or label being edited, the floor plan panel, its picture, and a PNG being saved
+    map_edit: Option<map_page::MapEdit>,
+    floor_panel: bool,
+    floor_path: String,
+    floor_tex: Option<(String, egui::TextureHandle, [usize; 2])>,
+    map_png_wait: Option<Instant>,
     open_alert: Option<u64>,
     backup_traffic: bool,
     restore: Option<(PathBuf, Result<crate::backup::Backup, String>)>,
@@ -185,6 +195,14 @@ pub fn build_shared(persist: bool) -> (Shared, bool) {
         wifi: saved.wifi,
         wifi_live: Default::default(),
     };
+    // Older saves had one alert switch per device: split it into offline and slow, keeping what it did.
+    let slow_important_only = shared.settings.slow_important_only;
+    for d in shared.devices.iter_mut().filter(|d| !d.alerts_split) {
+        d.alert_offline = d.alerts;
+        d.alert_slow = d.alerts && (!slow_important_only || d.kind.important());
+        d.alerts_split = true;
+        shared.dirty = true;
+    }
     let first_run = shared.devices.is_empty();
     if first_run {
         let id = shared.take_id();
@@ -287,6 +305,83 @@ impl App {
             sh.settings.ha_user = "homenet".into();
             sh.settings.ha_pass = "example".into();
         }
+        // Test picture of identified services on the router (never saved)
+        // Test picture of the map with room boxes, a label and a drawn floor plan (memory only)
+        let mut floor_tex_init = None;
+        if page.as_deref() == Some("map-plan") {
+            let mut sh = shared.lock().unwrap();
+            sh.settings.map_group = 2;
+            let rooms = [("Living room", [0x4C, 0x9A, 0xFF], [30.0, 250.0, 400.0, 250.0]), ("Office", [0x34, 0xC7, 0x7B], [450.0, 250.0, 270.0, 250.0]), ("Kitchen", [0xE9, 0xB6, 0x3B], [30.0, 530.0, 340.0, 230.0])];
+            sh.settings.map_zones = rooms.iter().enumerate().map(|(i, (n, c, r))| crate::model::MapZone { id: 900 + i as u64, name: n.to_string(), color: *c, rect: *r }).collect();
+            sh.settings.map_labels = vec![crate::model::MapLabel { id: 950, text: "Upstairs: guest room and kids' tablets".into(), pos: [400.0, 600.0] }];
+            let gw = sh.gateway;
+            let mut n = 0;
+            for d in sh.devices.iter_mut().filter(|d| d.kind != DeviceKind::Internet && Some(d.ip) != gw) {
+                d.map_pos = None;
+                d.group = ["Living room", "Office", "Kitchen", "Living room", "Office", "Living room", "Kitchen", "Office"].get(n).unwrap_or(&"").to_string();
+                n += 1;
+                if n >= 8 {
+                    break;
+                }
+            }
+            for d in sh.devices.iter_mut().skip(10) {
+                d.paused = true; // keep the picture uncluttered
+            }
+            // a simple drawn plan: walls on a pale background
+            let (iw, ih) = (1400usize, 820usize);
+            let mut img = egui::ColorImage::new([iw, ih], Color32::from_rgb(0x1C, 0x26, 0x36));
+            let mut wall = |x0: usize, y0: usize, x1: usize, y1: usize| {
+                for y in y0..y1.min(ih) {
+                    for x in x0..x1.min(iw) {
+                        img.pixels[y * iw + x] = Color32::from_rgb(0x9A, 0xA8, 0xBC);
+                    }
+                }
+            };
+            wall(30, 230, 1370, 236);
+            wall(30, 230, 36, 800);
+            wall(30, 794, 1370, 800);
+            wall(1364, 230, 1370, 800);
+            wall(520, 230, 526, 520);
+            wall(30, 516, 1100, 522);
+            wall(420, 516, 426, 800);
+            wall(1100, 230, 1106, 800);
+            sh.settings.map_floorplan = "test-sample".into();
+            sh.settings.map_floorplan_opacity = 0.55;
+            floor_tex_init = Some(("test-sample".to_string(), cc.egui_ctx.load_texture("floorplan", img, egui::TextureOptions::LINEAR), [iw, ih]));
+        }
+        // Test picture of new devices waiting for review (memory only)
+        if page.as_deref() == Some("review") {
+            let mut sh = shared.lock().unwrap();
+            let t = crate::model::now();
+            let samples = [("Galaxy-Tab-A9", "10.10.10.201", DeviceKind::Tablet, "Samsung", 25), ("Device .202", "10.10.10.202", DeviceKind::Unknown, "Private address", 140), ("ESP_3A7F21", "10.10.10.203", DeviceKind::SmartHome, "Espressif (smart device)", 600)];
+            for (name, ip, kind, maker, ago_min) in samples {
+                let id = sh.take_id();
+                let mut d = Device::new(id, name.into(), ip.parse().unwrap(), kind);
+                d.maker = maker.into();
+                d.pending = true;
+                d.alerts = false;
+                d.first_seen = t - ago_min * 60;
+                d.status = Status::Up;
+                if kind == DeviceKind::SmartHome {
+                    d.services = vec![crate::services::Service { port: 80, name: "Tasmota smart device".into(), detail: "Tasmota".into(), secure: false, web: true }];
+                }
+                sh.devices.push(d);
+            }
+        }
+        if page.as_deref() == Some("services") {
+            let mut sh = shared.lock().unwrap();
+            let gw = sh.gateway;
+            if let Some(d) = sh.devices.iter_mut().find(|d| Some(d.ip) == gw) {
+                let sv = |port: u16, name: &str, detail: &str, secure: bool, web: bool| crate::services::Service { port, name: name.into(), detail: detail.into(), secure, web };
+                d.services = vec![
+                    sv(22, "SSH (OpenSSH)", "OpenSSH_7.6p1 Ubuntu-4ubuntu0.3", false, false),
+                    sv(53, "DNS", "answers, but doesn't say what it is", false, false),
+                    sv(443, "UniFi", "UniFi OS \u{b7} certificate: unifi.local", true, true),
+                    sv(8080, "Web page", "server: nginx", false, true),
+                ];
+                d.services_checked = Some(crate::model::now() - 600);
+            }
+        }
         if page.as_deref() == Some("forwards") {
             crate::exposure::sample();
         }
@@ -324,8 +419,8 @@ impl App {
         }
         let page = match page.as_deref() {
             Some("devices") => Page::Devices,
-            Some("map") | Some("map-type") | Some("map-room") => Page::Map,
-            Some("hours") => Page::Devices,
+            Some("map") | Some("map-type") | Some("map-room") | Some("map-plan") => Page::Map,
+            Some("hours") | Some("services") | Some("review") => Page::Devices,
             Some("rules") => Page::Alerts,
             Some("wifi") | Some("wifi-cable") => Page::Wifi,
             Some("forwards") => Page::Exposure,
@@ -392,6 +487,11 @@ impl App {
             world: None,
             alerts_tab: if page_arg.as_deref() == Some("rules") { 2 } else { 0 },
             rule_edit: rule_edit_init,
+            map_edit: None,
+            floor_panel: false,
+            floor_path: String::new(),
+            floor_tex: floor_tex_init,
+            map_png_wait: None,
             open_alert: None,
             backup_traffic: false,
             restore: None,
@@ -572,13 +672,14 @@ impl App {
                 });
                 ui.add_space(14.0);
                 let unacked = s.unacked();
-                let down = s.devices.iter().filter(|d| d.status == Status::Down).count();
+                let down = s.devices.iter().filter(|d| d.listed() && d.status == Status::Down).count();
+                let waiting = s.devices.iter().filter(|d| d.pending).count();
                 let perf_issues = s.devices.iter().filter(|d| d.snmp && !d.problems.is_empty()).count();
                 let wifi_badge = crate::app::wifi_page::warnings(s);
-                let exposure_badge = crate::exposure::state().ports.iter().filter(|e| !e.gone && !e.expected).count();
+                let exposure_badge = crate::exposure::state().ports.iter().filter(|e| !e.gone && !e.expected && !e.router_own).count();
                 let items = [
                     (Page::Dashboard, "🏠", "Dashboard", 0usize, BLUE),
-                    (Page::Devices, "🖥", "Devices", down, RED),
+                    (Page::Devices, "🖥", "Devices", if down > 0 { down } else { waiting }, if down > 0 { RED } else { AMBER }),
                     (Page::Map, "🗺", "Network map", 0, BLUE),
                     (Page::Wifi, "📶", "Wi-Fi", wifi_badge, RED),
                     (Page::Exposure, "🔓", "Port forwards", exposure_badge, AMBER),
@@ -695,7 +796,7 @@ impl App {
 impl App {
     fn dashboard(&mut self, ui: &mut Ui, s: &mut Shared) {
         let subtitle = if s.scan.message.is_empty() {
-            format!("{} devices watched", s.devices.len())
+            format!("{} devices watched", s.devices.iter().filter(|d| d.listed()).count())
         } else {
             s.scan.message.clone()
         };
@@ -709,7 +810,7 @@ impl App {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let w = ui.available_width();
             let gap = 14.0;
-            let watched: Vec<&Device> = s.devices.iter().filter(|d| d.kind != DeviceKind::Internet).collect();
+            let watched: Vec<&Device> = s.devices.iter().filter(|d| d.listed() && d.kind != DeviceKind::Internet).collect();
             let up = watched.iter().filter(|d| d.status == Status::Up).count();
             let warn = watched.iter().filter(|d| d.status == Status::Warning).count();
             let down = watched.iter().filter(|d| d.status == Status::Down).count();
@@ -857,7 +958,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
                 card(ui, half, 270.0, "Needs attention", |ui| {
-                    let mut probs: Vec<&Device> = s.devices.iter().filter(|d| matches!(d.status, Status::Down | Status::Warning)).collect();
+                    let mut probs: Vec<&Device> = s.devices.iter().filter(|d| d.listed() && matches!(d.status, Status::Down | Status::Warning)).collect();
                     probs.sort_by_key(|d| status_rank(d.status));
                     if probs.is_empty() {
                         ui.add_space(40.0);

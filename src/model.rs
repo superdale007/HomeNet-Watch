@@ -143,6 +143,11 @@ pub fn port_name(port: u16) -> &'static str {
     match port {
         21 => "FTP",
         25565 => "Minecraft",
+        5357 => "Device discovery (WSD)",
+        6690 => "Synology Drive",
+        548 => "File sharing (Mac)",
+        1400 => "Sonos",
+        8883 => "Smart home (MQTT, secure)",
         19132 => "Minecraft Bedrock",
         51820 => "WireGuard VPN",
         1194 => "OpenVPN",
@@ -193,8 +198,18 @@ pub struct Device {
     pub ports: Vec<PortCheck>,
     #[serde(default)]
     pub paused: bool,
+    /// Other alerts for this device: a watched service stops, NAS problems, unusual hours
     #[serde(default = "yes")]
     pub alerts: bool,
+    /// Alert when it stops answering (and when it's back)
+    #[serde(default)]
+    pub alert_offline: bool,
+    /// Alert when it answers slowly
+    #[serde(default)]
+    pub alert_slow: bool,
+    /// The offline and slow switches have been set up (older saves had one switch for all)
+    #[serde(default)]
+    pub alerts_split: bool,
     #[serde(default)]
     pub notes: String,
     pub first_seen: i64,
@@ -220,6 +235,18 @@ pub struct Device {
     /// Its services have been looked at in a network scan at least once
     #[serde(default)]
     pub ports_scanned: bool,
+    /// What's running on its ports (Identify services)
+    #[serde(default)]
+    pub services: Vec<crate::services::Service>,
+    /// When its ports were last looked at closely
+    #[serde(default)]
+    pub services_checked: Option<i64>,
+    /// Newly found and waiting for you to add, hide or ignore it (watched, but not listed yet)
+    #[serde(default)]
+    pub pending: bool,
+    /// You hid it: not watched or listed, but remembered so it isn't "new" again
+    #[serde(default)]
+    pub hidden: bool,
     /// Room or group, e.g. "Office"
     #[serde(default)]
     pub group: String,
@@ -329,7 +356,10 @@ impl Device {
             arp: false,
             ports: vec![],
             paused: false,
-            alerts: kind.alerts_by_default(),
+            alerts: true,
+            alert_offline: kind.alerts_by_default(),
+            alert_slow: true,
+            alerts_split: true,
             notes: String::new(),
             first_seen: now(),
             last_seen: None,
@@ -342,6 +372,10 @@ impl Device {
             open_ports_seen: vec![],
             ports_ever: vec![],
             ports_scanned: false,
+            services: vec![],
+            services_checked: None,
+            pending: false,
+            hidden: false,
             status: Status::Unknown,
             latency: None,
             fails_in_row: 0,
@@ -389,6 +423,11 @@ impl Device {
         } else {
             crate::snmp::Security::V2c(self.snmp_community.clone())
         }
+    }
+
+    /// Shown in the device list, map and counts (not waiting for review, not hidden)
+    pub fn listed(&self) -> bool {
+        !self.pending && !self.hidden
     }
 
     pub fn uptime_pct(&self) -> Option<f32> {
@@ -519,7 +558,7 @@ pub fn alert_info(kind: &str) -> AlertInfo {
         "back-online" => ("Device back online", "A device that had stopped answering is answering again.", "Nothing to do. If it happens often, look at its Wi-Fi signal or power.", ""),
         "slow" => ("Slow responses", "The device keeps taking longer than your limit to answer. Busy Wi-Fi, distance from the router or a busy device can cause this.", "Move it closer to the router, or check whether something on it is using a lot of bandwidth.", ""),
         "port-closed" => ("Service stopped", "A service you asked to watch (like a web page or file sharing) stopped answering, even though the device may still be on.", "Open the device's settings or app and check that the service is running.", ""),
-        "new-device" => ("New device joined", "Something your monitor hasn't seen before connected to your network.", "If you recognize it (a new phone, a guest), give it a name. If you don't, change your Wi-Fi password and check your router's device list.", "T1200"),
+        "new-device" => ("New device joined", "Something your monitor hasn't seen before connected to your network.", "Look at it in Devices, New devices: Add it if you recognise it (then give it a name), Hide it if you don't care to watch it (a guest's phone). If you don't recognise it at all, change your Wi-Fi password and check your router's device list.", "T1200"),
         "unusual-hours" => ("Active at an unusual time", "A device answered at a time of day it almost never does, judged against the hours HomeNet Watch has learned for it (it learns for about a week first). A late-night game, an update or a guest can explain it; so can someone using a device without your knowledge.", "If you know why, nothing to do: if it becomes a habit, HomeNet Watch learns it within a few days. If not, check who has the device. Untick \"active at unusual times\" in its details to stop these for one device.", ""),
         "departed" => ("Device not seen lately", "A device that used to be on your network hasn't been seen for a day.", "If you got rid of it, remove it from the list. Otherwise check that it's switched on.", ""),
         "address-changed" => ("Device changed address", "A known device came back with a different network address or hardware address. Phones do this on purpose for privacy; it can also happen after a router restart.", "Usually nothing to do: names and settings were kept. If the device seems unfamiliar, check it.", ""),
@@ -570,6 +609,26 @@ pub fn infer_kind(message: &str) -> &'static str {
     }
 }
 
+/// A room box on the network map: devices dropped in it get that room.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct MapZone {
+    pub id: u64,
+    pub name: String,
+    pub color: [u8; 3],
+    /// x, y, width, height on the map
+    pub rect: [f32; 4],
+}
+
+/// A text label on the network map.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct MapLabel {
+    pub id: u64,
+    pub text: String,
+    pub pos: [f32; 2],
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(default)]
 pub struct Settings {
@@ -616,6 +675,10 @@ pub struct Settings {
     pub web_enabled: bool,
     /// Check what's open to the internet once a day
     pub exposure_auto: bool,
+    /// Extra ports to look at when identifying services ("8080, 9000-9100")
+    pub extra_ports: String,
+    /// New devices wait in a review list (Add / Hide / Ignore) instead of being added straight away
+    pub review_new: bool,
     pub web_port: u16,
     /// Salted SHA-256 of the web page password (the password itself is never stored)
     pub web_pass_hash: String,
@@ -648,6 +711,16 @@ pub struct Settings {
     pub slow_important_only: bool,
     /// Network map grouping: 0 none, 1 by type, 2 by room
     pub map_group: u8,
+    /// Room boxes drawn on the map
+    pub map_zones: Vec<MapZone>,
+    /// Text labels on the map
+    pub map_labels: Vec<MapLabel>,
+    /// Floor plan picture behind the map (file name in the data folder; empty = none)
+    pub map_floorplan: String,
+    /// How strongly the floor plan shows (0.1 to 1)
+    pub map_floorplan_opacity: f32,
+    /// Draw the connection lines from the router
+    pub map_lines: bool,
 }
 
 impl Settings {
@@ -698,6 +771,8 @@ impl Default for Settings {
             lists_auto: true,
             web_enabled: false,
             exposure_auto: true,
+            extra_ports: String::new(),
+            review_new: true,
             web_port: 8080,
             web_pass_hash: String::new(),
             web_salt: String::new(),
@@ -717,6 +792,11 @@ impl Default for Settings {
             ntfy_topic: String::new(),
             slow_important_only: true,
             map_group: 0,
+            map_zones: vec![],
+            map_labels: vec![],
+            map_floorplan: String::new(),
+            map_floorplan_opacity: 0.6,
+            map_lines: true,
         }
     }
 }

@@ -354,7 +354,7 @@ fn apply_result(s: &mut Shared, r: JobResult) {
     let recent: Vec<f32> = d.history.iter().rev().take(3).filter_map(|s| s.ms).collect();
     // A presence-only answer has no meaningful response time, so it never counts as slow.
     // With "important devices only", a dozing TV or smart plug being slow is not a problem.
-    let slow_counts = !settings.slow_important_only || d.kind.important();
+    let slow_counts = d.alert_slow || d.kind.important();
     let slow = slow_counts && r.ping.or(best_port).is_some() && recent.len() == 3 && recent.iter().all(|l| *l > settings.slow_ms as f32);
     let new_status = if reachable {
         d.ok_checks += 1;
@@ -380,19 +380,19 @@ fn apply_result(s: &mut Shared, r: JobResult) {
     if new_status == Status::Down && prev != Status::Down {
         d.outages += 1;
         d.down_since = Some(t);
-        if d.alerts {
+        if d.alert_offline {
             events.push((Severity::Critical, "Stopped responding".to_string()));
         }
     }
     if prev == Status::Down && new_status != Status::Down {
         let since = d.down_since.take().unwrap_or(t);
         d.downtime_secs += t - since;
-        if d.alerts {
+        if d.alert_offline {
             events.push((Severity::Info, format!("Back online after {}", human_dur(t - since))));
         }
     }
     if reachable {
-        if slow && !d.slow && d.alerts {
+        if slow && !d.slow && d.alert_slow {
             events.push((
                 Severity::Warning,
                 format!("Responding slowly ({:.0} ms, limit {} ms)", latency.unwrap_or(0.0), settings.slow_ms),
@@ -698,14 +698,22 @@ pub fn start_scan(shared: SharedRef, ctx: eframe::egui::Context) {
                 }
             }
             let alert_new = s.settings.alert_new_devices && s.scan.last_finished.is_some();
+            // After the first scan, new devices wait for review (still watched, alerts held back until added)
+            if s.settings.review_new && s.scan.last_finished.is_some() {
+                d.pending = true;
+                d.alerts = false;
+                d.alert_offline = false;
+                d.alert_slow = false;
+            }
             let snap = d.clone();
             s.devices.push(d);
             new_count += 1;
             if alert_new {
-                s.add_event(
+                s.add_alert(
+                    "new-device",
                     Severity::Warning,
                     Some(&snap),
-                    format!("New device joined the network ({}, {})", snap.ip, snap.kind.label()),
+                    format!("New device joined the network ({}, {}){}", snap.ip, snap.kind.label(), if snap.pending { ". Review it in Devices, New devices" } else { "" }),
                 );
             }
         }
@@ -738,6 +746,10 @@ pub fn start_scan(shared: SharedRef, ctx: eframe::egui::Context) {
         let msg = s.scan.message.clone();
         s.add_event(Severity::Info, None, format!("Network scan finished: {}", msg.to_lowercase()));
         s.check_now = true;
+        // name what's running on the ports just found (test pictures don't knock on real devices)
+        if s.persist {
+            crate::services::identify_new(shared.clone(), ctx.clone());
+        }
         s.dirty = true;
         drop(s);
         ctx.request_repaint();

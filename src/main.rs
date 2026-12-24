@@ -8,6 +8,7 @@ mod categories;
 mod dnswatch;
 mod report;
 mod sha256;
+mod services;
 mod exposure;
 mod headless;
 mod webui;

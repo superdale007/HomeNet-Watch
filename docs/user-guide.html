@@ -57,6 +57,7 @@
   <a class="sub" href="#about">About</a>
   <a href="#hours">Usual hours</a>
   <a href="#wifi">Fake Wi-Fi (evil twins)</a>
+  <a href="#services">Identify services</a>
   <a href="#forwards">Port forwards</a>
   <a href="#pi">Raspberry Pi (always on)</a>
   <a href="#webpage">Web page</a>
@@ -122,6 +123,13 @@ Closing the window hides HomeNet Watch; it keeps checking and alerting. On Windo
 
 <h3 id="devices">Devices</h3>
 <p>Every device in one list. Search by name, address or maker; filter by <b>Online</b>, <b>Needs attention</b>, <b>Offline</b> or by <b>room</b>; click a column title to sort. <span class="k">+ Add device</span> watches something the scan didn't find, even outside your home (a website or game server).</p>
+<p><b>New devices:</b> after the first scan, devices that turn up later wait in a <b>New devices</b> list at the top of this page (the menu shows how many). They're watched already, and you still get the <i>New device joined</i> alert, but they're not in your list, counts or map until you decide:</p>
+<ul>
+  <li><span class="k">Add</span>: watch it like the others. Then give it a name and room in its details.</li>
+  <li><span class="k">Hide</span>: you don't want to watch it (a guest's phone). It's remembered, so it isn't reported as new again; find it under <b>Hidden</b> and click <span class="k">Show again</span> to bring it back.</li>
+  <li><span class="k">Ignore</span>: forget it for now. If it comes back, it's reported as new again.</li>
+</ul>
+<p>To add new devices straight away instead, untick <i>Let me review new devices first</i> in Settings &rarr; Alerts (next to New devices).</p>
 <p>Click a device to open its <b>details panel</b> on the right:</p>
 <ul>
   <li><b>Check now / Pause / Remove.</b> Pausing stops checks and alerts (for example while a device is away for repair).</li>
@@ -131,7 +139,7 @@ Closing the window hides HomeNet Watch; it keeps checking and alerting. On Windo
     <ul>
       <li><i>Answers to ping:</i> the normal "are you there?" check.</li>
       <li><i>Check it is present:</i> for devices that ignore ping (many phones): it asks the device for its hardware address instead.</li>
-      <li><i>Alert me…:</i> whether this device may raise alerts.</li>
+      <li><i>Alert me when it…</i> three separate switches: <b>goes offline</b> (and when it's back), <b>answers slowly</b>, and <b>has other problems</b> (a watched service stops, NAS trouble, active at an unusual time). For laptops, TVs and streaming sticks that switch off often, keep slow alerts and turn offline alerts off.</li>
       <li><i>Services (ports):</i> check a specific service, like 80 (web page) or 445 (file sharing). Ports seen during the last scan are offered as one-click buttons.</li>
       <li><i>Check a web page loads:</i> fetches a page (plain http) and can require certain words on it.</li>
       <li><i>Check it can look up web addresses (DNS):</i> useful for your router or the Internet entry.</li>
@@ -142,6 +150,12 @@ Closing the window hides HomeNet Watch; it keeps checking and alerting. On Windo
 
 <h3 id="map">Network map</h3>
 <p>Internet at the top, your router below it, and every device in rows underneath, coloured by status. Offline devices get a dashed red line. Drag devices to arrange them; <span class="k">Arrange automatically</span> puts everything back. With many devices, use <b>Group by Type</b> or <b>Group by Room</b> at the top to sort them into labelled bands (rooms come from each device's <i>Room / group</i>). Click a device for its details.</p>
+<ul>
+  <li><b>Room boxes:</b> click <span class="k">+ Room box</span>, name it (for example "Living room") and pick a colour. Drag its title bar to move it and the corner to resize it. Drag a device into a box and it's put in that room; devices already in that room appear inside the box by themselves. Double-click the title to rename (the devices follow) or delete it.</li>
+  <li><b>Labels:</b> <span class="k">+ Label</span> adds a note anywhere ("Upstairs", "Cable runs under the stairs"). Drag to move, double-click to change or delete.</li>
+  <li><b>Floor plan:</b> click <span class="k">Floor plan&hellip;</span> and drag a picture (PNG or JPEG) onto the window, or type where it is. It's shown behind the map; drag devices to where they really are. The slider makes it fainter or stronger, and unticking <i>Connection lines</i> gives a cleaner look.</li>
+  <li><b>Save the map:</b> <span class="k">Save as picture (PNG)</span> saves the part on screen; <span class="k">Save as drawing (SVG)</span> saves the whole map as a sharp drawing that opens in any web browser. Both go to your Documents folder.</li>
+</ul>
 
 <h3 id="traffic">Traffic</h3>
 <p>How much <b>this computer</b> downloads and uploads: right now, today, and over the last 7 days compared with the week before.</p>
@@ -219,7 +233,7 @@ Pause big downloads and streaming first. For your connection's full speed, test 
 <table>
   <tr><th>Section</th><th>What you can set</th></tr>
   <tr><td>Checking</td><td>How often devices are checked (default every 30 s), how long to wait for an answer, and monitoring on/off.</td></tr>
-  <tr><td>Alerts</td><td>When a device counts as slow (default 150 ms, judged over 3 checks in a row), whether slow alerts are only for the router, internet, NAS and network gear (default on), how many missed checks mean offline (default 2), and alerts for new devices. <span class="k">Apply these quieter defaults to all my devices</span> resets each device's "Alert me" switch to the default for its type.</td></tr>
+  <tr><td>Alerts</td><td>When a device counts as slow (default 150 ms, judged over 3 checks in a row), how many missed checks mean offline (default 2), and alerts for new devices. <b>Offline alerts</b> and <b>Slow alerts</b> buttons set the switches on all your devices at once: offline alerts for <i>always-on devices only</i> (router, internet, NAS, network gear, printers, cameras, smart-home gear), all devices or none; slow alerts for all devices, key gear only, or none. Each device can still be changed in its details.</td></tr>
   <tr><td>When something goes wrong</td><td>Warning sound, flashing the taskbar/Dock icon, pop-up notifications when the window isn't in front, and <b>quiet hours</b> (no sound, flashing or pop-ups, for example 22:00–07:00).</td></tr>
   <tr><td>Running in the background</td><td>Keep watching when the window is closed, start with the computer, and <span class="k">Quit HomeNet Watch now</span>. See <a href="#background">below</a>.</td></tr>
   <tr><td>Phone alerts</td><td>Send critical alerts (or warnings too) to your phone through the free ntfy app, with a QR code to subscribe and a delivery check. See <a href="#away">below</a>.</td></tr>
@@ -285,6 +299,17 @@ A computer with Wi-Fi switched on (it can still be on a cable). On Windows 11, W
   <li><b>Home network only:</b> it ignores anything from outside your home network. Don't forward its port on your router. The page isn't encrypted, so avoid using it on shared or public Wi-Fi.</li>
 </ul>
 
+<h2 id="services">Identify services</h2>
+<p>Find out what's actually running on a device: its settings page, file sharing, a media server, remote access and so on. Open a device's details and click <span class="k">Identify services</span>, or use <span class="k">Identify services</span> at the top of the Devices page to look at every device that's online.</p>
+<ul>
+  <li>It knocks on about 200 common ports (plus any <i>Extra ports to identify</i> you add in Settings &rarr; Finding devices, for example <code>8096, 9000-9100</code>) and asks each open one what it is: services like SSH introduce themselves, web pages give their title and server name, and secure ones their certificate name. It then recognises common home products: Synology, QNAP and UGREEN NAS boxes, Plex and Jellyfin, UniFi and other routers, Home Assistant, Pi-hole, cameras, printers and more.</li>
+  <li><span class="k">All ports</span> looks at all 65,535 ports of one device, for services on unusual ports (up to two minutes).</li>
+  <li>Web services are links: click one to open it in your browser.</li>
+  <li>After each network scan, the services on the ports already found are named by themselves. Devices of unknown type get a type when it's clear (for example a NAS or a printer).</li>
+  <li>The <a href="#forwards">Port forwards</a> page uses it too: it names what answers on each open port, and when a forward's inside port differs from the outside one (80 to 880, say), it matches the service to the device it came from.</li>
+</ul>
+<p>It only asks politely, like a browser opening a page: it never signs in or changes anything.</p>
+
 <h2 id="forwards">Port forwards (open to the internet)</h2>
 <p>A port forward is a door from the internet into a device at home: a game server, a camera, a VPN. The <b>Port forwards</b> page shows which doors are open.</p>
 <ul>
@@ -294,7 +319,7 @@ A computer with Wi-Fi switched on (it can still be on a cable). On Windows 11, W
   <li>You get an <b>Open to the internet</b> alert when a new port opens, or a program opens one through UPnP.</li>
 </ul>
 <div class="note"><b>Limits</b>
-Only TCP can be confirmed. Forwards that are UDP only (some games, WireGuard) won't show. A few routers don't do loopback; then nothing shows even if ports are forwarded. Your router's own services on its home side (its settings page, SSH for management, 8080 for a UniFi controller) are listed separately: they aren't forwards and normally can't be reached from the internet.</div>
+Only TCP can be confirmed. Forwards that are UDP only (some games, WireGuard) won't show. A few routers don't do loopback; then nothing shows even if ports are forwarded. Knocking from inside also reaches your <b>router's own services</b> (its settings pages, SSH, DNS, and on UniFi 8080, 8443, 8843 and 8880). HomeNet Watch asks the router at home what answers on the same port; when it's the very same service, the port is listed under <i>Your router's own services</i> instead of as a port forward, because from the internet those are normally closed. A port tool on a website checks from outside and is the final word.</div>
 
 <h2 id="homeassistant">Home Assistant</h2>
 <p>HomeNet Watch can share what it knows with <b>Home Assistant</b>, so your smart home can act on it. It uses MQTT, Home Assistant's standard way for other programs to add devices, and everything appears by itself.</p>

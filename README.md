@@ -12,7 +12,9 @@ Everything stays on your computer. No accounts, no cloud, no nonsense. Just your
 
 ## What it does
 
-- **Your home network:** finds every device, checks that it's online and how fast it answers, draws a network map (grouped by type or room), and alerts you when something drops off, slows down, or shows up for the first time.
+- **Your home network:** finds every device, checks that it's online and how fast it answers, and alerts you when something drops off or slows down. New devices wait in a New devices list where you can Add, Hide or Ignore them, and you can choose which alerts each device sends.
+- **Network map:** draw rooms and drag devices into them, add labels, put your floor plan behind the map, and save it as a picture.
+- **Know what's running:** Identify services finds what each device is running (web pages, SSH, file sharing, media servers) and recognizes common home products like Synology, Plex, UniFi and Home Assistant.
 - **Your computer's internet use:** live and past upload/download, which programs connect where, which web addresses each program looked up, countries on a world map, and who signed each program.
 - **Security alerts:** plain-English explanations with MITRE ATT&CK details, including spotting data hidden in web address lookups (DNS tunnelling) and programs reaching known-bad or phishing sites, using lookup lists that refresh themselves weekly.
 - **Wi-Fi watch:** see your access points and the networks nearby, and get warned about fake copies of your Wi-Fi (evil twins).
@@ -20,7 +22,7 @@ Everything stays on your computer. No accounts, no cloud, no nonsense. Just your
 - **Your own alert rules:** pick a device, a condition and a time window, for example "tell me if the NAS is down for 5 minutes".
 - **Your NAS:** storage space, disk health, temperatures, processor, and traffic over SNMP.
 - **Always on watch:** keeps running by the clock when the window is closed, can start with your computer, and can send alerts to your phone.
-- **What's open to the internet:** a Port forwards page shows which ports your router has opened to the internet and where each one goes, with an alert when a new one appears.
+- **What's open to the internet:** a Port forwards page shows which ports your router has opened to the internet, where each one goes and what answers there, with an alert when a new one appears. The router's own services are listed separately.
 - **Check it from your phone:** a password-protected web page lets you see the dashboard, devices and alerts from any phone or computer on your home network.
 - **Always-on Raspberry Pi version:** run HomeNet Watch around the clock on a Raspberry Pi 4 or 5, set up with one line.
 - **Home Assistant:** devices show up there by themselves through MQTT, ready for your automations.

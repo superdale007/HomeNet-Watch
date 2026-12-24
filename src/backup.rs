@@ -21,6 +21,11 @@ pub struct DeviceId {
     pub group: String,
     pub notes: String,
     pub alerts: bool,
+    /// Offline and slow alert switches (older backups don't have them: the alerts switch is used)
+    #[serde(default)]
+    pub alert_offline: Option<bool>,
+    #[serde(default)]
+    pub alert_slow: Option<bool>,
     pub ping: bool,
     pub arp: bool,
     pub ports: Vec<u16>,
@@ -92,6 +97,8 @@ pub fn make(s: &Shared, with_traffic: bool) -> Backup {
                 group: d.group.clone(),
                 notes: d.notes.clone(),
                 alerts: d.alerts,
+                alert_offline: Some(d.alert_offline),
+                alert_slow: Some(d.alert_slow),
                 ping: d.ping,
                 arp: d.arp,
                 ports: d.ports.iter().map(|p| p.port).collect(),
@@ -215,6 +222,9 @@ pub fn apply(s: &mut Shared, b: &Backup, c: RestoreChoice) -> String {
             d.group = id.group.clone();
             d.notes = id.notes.clone();
             d.alerts = id.alerts;
+            d.alert_offline = id.alert_offline.unwrap_or(id.alerts);
+            d.alert_slow = id.alert_slow.unwrap_or(id.alerts);
+            d.alerts_split = true;
             d.ping = id.ping;
             d.arp = id.arp;
             d.ports = id.ports.iter().map(|p| PortCheck { port: *p, open: None }).collect();

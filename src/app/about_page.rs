@@ -12,6 +12,40 @@ pub(super) const SITE_URL: &str = "https://daledumbsitdown.com";
 /// Version history shown under "What's new" (newest first).
 const CHANGES: &[(&str, &[&str])] = &[
     (
+        "0.20",
+        &[
+            "Port forwards: the router's own services (SSH, DNS, settings pages, UniFi's 8080/8443/8843/8880) are no longer counted as open to the internet; they're listed separately",
+            "Separate alert switches per device: goes offline, answers slowly, and other problems",
+            "Settings, Alerts: buttons to set offline alerts (always-on devices only / all / none) and slow alerts (all / key gear only / none) on every device at once",
+        ],
+    ),
+    (
+        "0.19",
+        &[
+            "New devices wait for you in a New devices list on the Devices page: Add, Hide or Ignore each one (or Add all)",
+            "Hidden devices aren't watched or listed, but are remembered so they aren't reported as new again; bring them back from Hidden",
+            "Waiting and hidden devices stay out of the list, counts, map, web page and Home Assistant; the menu shows how many are waiting",
+            "Can be switched off in Settings, Alerts",
+        ],
+    ),
+    (
+        "0.18",
+        &[
+            "Network map: room boxes you draw, move and resize; drag a device into one to put it in that room",
+            "Network map: text labels anywhere, and a floor plan picture behind the map (drag a PNG or JPEG onto the window)",
+            "Network map: save it as a picture (PNG) or a sharp drawing (SVG), and turn connection lines on or off",
+        ],
+    ),
+    (
+        "0.17",
+        &[
+            "Identify services: finds what's running on each device (web pages, SSH, file sharing, media servers...) and recognises common home products like Synology, Plex, UniFi and Home Assistant",
+            "Services section in device details, with links to open web services; Identify services for all devices on the Devices page, and All ports for one device",
+            "Extra ports to identify (Settings, Finding devices) for your own unusual ports",
+            "Port forwards names what answers on each open port, and matches forwards whose inside port differs to the right device",
+        ],
+    ),
+    (
         "0.16",
         &[
             "New Port forwards page: what's open to the internet through your router, found by knocking on your outside address from inside (loopback) and by asking the router's UPnP list",

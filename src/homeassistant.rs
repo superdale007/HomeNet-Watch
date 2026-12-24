@@ -307,7 +307,7 @@ fn discovery(s: &Shared, conn: &Conn, t: &Topics) -> Vec<(String, Value)> {
     entity("button", "scan", json!({"name": "Scan network", "command_topic": format!("{}/scan", t.cmd), "icon": "mdi:magnify-scan"}), &hub);
 
     // ── every watched device ──
-    for d in s.devices.iter().filter(|d| !d.paused && d.kind != DeviceKind::Internet) {
+    for d in s.devices.iter().filter(|d| d.listed() && !d.paused && d.kind != DeviceKind::Internet) {
         let mut dev = json!({
             "identifiers": [format!("{}_{}", hub_id, d.id)],
             "name": d.name,
@@ -367,7 +367,7 @@ fn on_off(b: bool) -> &'static str {
 fn states(s: &Shared, t: &Topics) -> Vec<(String, Value)> {
     let t_now = now();
     let mut out = vec![];
-    let watched: Vec<_> = s.devices.iter().filter(|d| !d.paused && d.kind != DeviceKind::Internet).collect();
+    let watched: Vec<_> = s.devices.iter().filter(|d| d.listed() && !d.paused && d.kind != DeviceKind::Internet).collect();
     let internet = s.devices.iter().find(|d| d.kind == DeviceKind::Internet).map(|d| matches!(d.status, Status::Up | Status::Warning)).unwrap_or(false);
     let speed = s.traffic.saved.speed.last();
     let last_alert: String = s.events.iter().find(|e| !e.muted && e.kind != "scan").map(|e| format!("{}: {}", e.device_name, e.message)).unwrap_or_default().chars().take(250).collect();

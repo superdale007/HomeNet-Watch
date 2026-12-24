@@ -47,7 +47,7 @@ impl App {
                 ui.add_space(6.0);
             }
 
-            let open: Vec<_> = st.ports.iter().filter(|e| !e.gone).cloned().collect();
+            let open: Vec<_> = st.ports.iter().filter(|e| !e.gone && !e.router_own).cloned().collect();
             let title = if st.last_check == 0 { "OPEN TO THE INTERNET".to_string() } else { format!("OPEN TO THE INTERNET ({})", open.len()) };
             let mut toggle: Option<(u16, bool)> = None;
             flow_card(ui, &title, |ui| {
@@ -63,7 +63,7 @@ impl App {
                     return;
                 }
                 egui::Grid::new("exposed").num_columns(5).spacing([18.0, 8.0]).show(ui, |ui| {
-                    for h in ["Port", "What it usually is", "Goes to", "Open since", ""] {
+                    for h in ["Port", "What answers", "Goes to", "Open since", ""] {
                         ui.label(RichText::new(h).size(12.0).color(MUTED));
                     }
                     ui.end_row();
@@ -73,7 +73,7 @@ impl App {
                             ui.painter().circle_filled(r.center(), 4.0, if e.expected { GREEN } else { AMBER });
                             ui.label(RichText::new(e.port.to_string()).strong());
                         });
-                        ui.label(port_name(e.port));
+                        ui.vertical(|ui| { ui.set_width(220.0); ui.add(egui::Label::new(if e.service.is_empty() { port_name(e.port).to_string() } else { e.service.clone() }).wrap()); });
                         ui.vertical(|ui| {
                             ui.set_width(420.0);
                             ui.spacing_mut().item_spacing.y = 1.0;
@@ -136,15 +136,29 @@ impl App {
             ui.add_space(10.0);
 
             // the router's own services on the home side (from the network scan), to tell them apart
-            if let Some(r) = s.gateway.and_then(|g| s.devices.iter().find(|d| d.ip == g)) {
-                if !r.open_ports_seen.is_empty() {
-                    flow_card(ui, "YOUR ROUTER'S OWN SERVICES (HOME SIDE)", |ui| {
-                        let list: Vec<String> = r.open_ports_seen.iter().map(|p| format!("{} ({})", p, port_name(*p))).collect();
-                        ui.label(list.join(", "));
-                        ui.label(RichText::new("These answer devices inside your home, for example the router's settings page, SSH for management, or its controller connection (8080 on UniFi). They aren't port forwards, and normally can't be reached from the internet.").size(12.0).color(MUTED));
-                    });
-                    ui.add_space(10.0);
-                }
+            let own: Vec<&crate::exposure::Exposed> = st.ports.iter().filter(|e| !e.gone && e.router_own).collect();
+            let home: Vec<u16> = s.gateway.and_then(|g| s.devices.iter().find(|d| d.ip == g)).map(|r| r.open_ports_seen.clone()).unwrap_or_default();
+            if !own.is_empty() || !home.is_empty() {
+                flow_card(ui, "YOUR ROUTER'S OWN SERVICES (HOME SIDE)", |ui| {
+                    let mut ports: Vec<u16> = own.iter().map(|e| e.port).chain(home.iter().cloned()).collect();
+                    ports.sort();
+                    ports.dedup();
+                    for p in ports {
+                        let what = own.iter().find(|e| e.port == p).map(|e| e.service.clone()).filter(|x| !x.is_empty()).unwrap_or_else(|| port_name(p).to_string());
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(p.to_string()).monospace().color(MUTED));
+                            ui.label(what);
+                        });
+                    }
+                    ui.label(
+                        RichText::new(
+                            "These are the router itself answering devices inside your home: its settings pages, SSH for management, DNS, and on UniFi the controller and guest portal pages (8080, 8443, 8843, 8880). Knocking from inside reaches them on your outside address too, so they're listed here and not counted as port forwards; checked from the internet they're normally closed.",
+                        )
+                        .size(12.0)
+                        .color(MUTED),
+                    );
+                });
+                ui.add_space(10.0);
             }
             if ui.checkbox(&mut s.settings.exposure_auto, "Do a quick check by itself once a day (alerts when a new port opens)").changed() {
                 s.dirty = true;

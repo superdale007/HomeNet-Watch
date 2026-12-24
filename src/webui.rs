@@ -373,7 +373,7 @@ fn action(path: &str, body: &str, shared: &Arc<Mutex<Shared>>, ctx: &eframe::egu
 /// Everything the page shows.
 pub fn state(s: &Shared, update: &crate::update::UpdateRef) -> Value {
     let t = now();
-    let watched: Vec<_> = s.devices.iter().filter(|d| d.kind != DeviceKind::Internet).collect();
+    let watched: Vec<_> = s.devices.iter().filter(|d| d.listed() && d.kind != DeviceKind::Internet).collect();
     let inet = s.devices.iter().find(|d| d.kind == DeviceKind::Internet);
     let status_word = |st: Status| match st {
         Status::Up => "online",
