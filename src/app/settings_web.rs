@@ -15,7 +15,7 @@ impl App {
             ui.add_space(6.0);
             let has_pass = !s.settings.web_pass_hash.is_empty();
             ui.add_enabled_ui(has_pass, |ui| {
-                if ui.checkbox(&mut s.settings.web_enabled, "Turn on the web page").changed() {
+                if tick_box(ui, &mut s.settings.web_enabled, "Turn on the web page").changed() {
                     s.dirty = true;
                 }
             });

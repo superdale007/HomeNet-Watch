@@ -273,7 +273,7 @@ fn check_state(ui: &mut Ui, st: &Option<Result<String, String>>) {
 }
 
 fn section(ui: &mut Ui, title: &str) {
-    ui.label(RichText::new(title).size(11.0).color(FAINT).strong());
+    ui.label(RichText::new(title).size(11.5).color(GOLD).strong());
     ui.add_space(2.0);
 }
 
@@ -440,20 +440,20 @@ impl App {
                 ui.add_space(12.0);
 
                 section(ui, "WHAT TO WATCH");
-                if ui.checkbox(&mut d.arp, "Check it is present (for devices that ignore ping)").changed() {
+                if tick_box(ui, &mut d.arp, "Check it is present (for devices that ignore ping)").changed() {
                     changed = true;
                 }
-                if ui.checkbox(&mut d.ping, "Answers to ping").changed() {
+                if tick_box(ui, &mut d.ping, "Answers to ping").changed() {
                     changed = true;
                 }
                 ui.label(RichText::new("Alert me when it\u{2026}").size(12.5).color(MUTED));
-                if ui.checkbox(&mut d.alert_offline, "goes offline (and when it's back)").on_hover_text("Leave off for laptops, TVs and phones that switch off or leave the house").changed() {
+                if tick_box(ui, &mut d.alert_offline, "goes offline (and when it's back)").on_hover_text("Leave off for laptops, TVs and phones that switch off or leave the house").changed() {
                     changed = true;
                 }
-                if ui.checkbox(&mut d.alert_slow, &format!("answers slowly (over {} ms several times in a row)", s_slow_ms)).changed() {
+                if tick_box(ui, &mut d.alert_slow, &format!("answers slowly (over {} ms several times in a row)", s_slow_ms)).changed() {
                     changed = true;
                 }
-                if ui.checkbox(&mut d.alerts, "has other problems: a watched service stops, NAS trouble, active at an unusual time").changed() {
+                if tick_box(ui, &mut d.alerts, "has other problems: a watched service stops, NAS trouble, active at an unusual time").changed() {
                     changed = true;
                 }
                 ui.label(RichText::new("Services (ports) to check:").size(12.5).color(MUTED));
@@ -513,7 +513,7 @@ impl App {
                 // Web page check
                 ui.add_space(8.0);
                 let mut web_on = d.web.is_some();
-                if ui.checkbox(&mut web_on, "Check a web page loads (http)").changed() {
+                if tick_box(ui, &mut web_on, "Check a web page loads (http)").changed() {
                     d.web = if web_on {
                         let port = [80u16, 8080, 5000, 9999].into_iter().find(|p| d.open_ports_seen.contains(p)).unwrap_or(80);
                         Some(WebCheck { port, path: "/".into(), expect: String::new() })
@@ -551,7 +551,7 @@ impl App {
 
                 // DNS check
                 let mut dns_on = !d.dns_name.is_empty();
-                if ui.checkbox(&mut dns_on, "Check it can look up web addresses (DNS)").changed() {
+                if tick_box(ui, &mut dns_on, "Check it can look up web addresses (DNS)").changed() {
                     d.dns_name = if dns_on { "example.com".into() } else { String::new() };
                     d.dns_state = None;
                     changed = true;
@@ -570,7 +570,7 @@ impl App {
                 // System stats (SNMP)
                 ui.add_space(12.0);
                 section(ui, "SYSTEM STATS (NAS, ROUTER, COMPUTER)");
-                if ui.checkbox(&mut d.snmp, "Read storage, disks, temperature, processor and traffic (SNMP)").changed() {
+                if tick_box(ui, &mut d.snmp, "Read storage, disks, temperature, processor and traffic (SNMP)").changed() {
                     d.perf_last = None;
                     d.perf_error = None;
                     if !d.snmp {
@@ -796,7 +796,7 @@ impl App {
                         );
                     }
                 }
-                if ui.checkbox(&mut d.hours_alerts, "Alert me when it's active at unusual times").changed() {
+                if tick_box(ui, &mut d.hours_alerts, "Alert me when it's active at unusual times").changed() {
                     changed = true;
                 }
                 {
@@ -1111,7 +1111,7 @@ impl App {
                         ui.label("");
                     }
                     let mut muted = s.settings.muted.iter().any(|k| k == kind);
-                    if ui.checkbox(&mut muted, "").changed() {
+                    if tick_box(ui, &mut muted, "").changed() {
                         if muted {
                             s.settings.muted.push(kind.to_string());
                         } else {
@@ -1310,7 +1310,7 @@ impl App {
                     ui.add(egui::Slider::new(&mut s.settings.timeout_ms, 200..=5000).suffix(" ms"));
                     ui.end_row();
                     ui.label("Monitoring");
-                    ui.checkbox(&mut s.settings.monitoring, "On");
+                    tick_box(ui, &mut s.settings.monitoring, "On");
                     ui.end_row();
                 });
             });
@@ -1325,8 +1325,8 @@ impl App {
                     ui.end_row();
                     ui.label("New devices");
                     ui.vertical(|ui| {
-                        ui.checkbox(&mut s.settings.alert_new_devices, "Alert me when a new device joins");
-                        ui.checkbox(&mut s.settings.review_new, "Let me review new devices first (Add, Hide or Ignore) before they join the list and map");
+                        tick_box(ui, &mut s.settings.alert_new_devices, "Alert me when a new device joins");
+                        tick_box(ui, &mut s.settings.review_new, "Let me review new devices first (Add, Hide or Ignore) before they join the list and map");
                     });
                     ui.end_row();
                     // Set the offline / slow switches on every device at once (each device can still be changed in its details)
@@ -1387,14 +1387,14 @@ impl App {
             flow_card(ui, "WHEN SOMETHING GOES WRONG", |ui| {
                 egui::Grid::new("act").num_columns(2).spacing([24.0, 12.0]).show(ui, |ui| {
                     ui.label("Sound");
-                    ui.checkbox(&mut s.settings.sound, "Play the warning sound");
+                    tick_box(ui, &mut s.settings.sound, "Play the warning sound");
                     ui.end_row();
                     ui.label("Taskbar");
-                    ui.checkbox(&mut s.settings.flash, "Flash the app in the taskbar (bounce it in the Dock on a Mac)");
+                    tick_box(ui, &mut s.settings.flash, "Flash the app in the taskbar (bounce it in the Dock on a Mac)");
                     ui.end_row();
                     ui.label("Pop-ups");
                     ui.horizontal(|ui| {
-                        ui.checkbox(&mut s.settings.notify_desktop, "Show a notification on this computer when the window isn't in front");
+                        tick_box(ui, &mut s.settings.notify_desktop, "Show a notification on this computer when the window isn't in front");
                         if ui.small_button("Show a test pop-up").clicked() {
                             crate::background::desktop_notify("HomeNet Watch test", "Pop-ups from HomeNet Watch look like this.");
                             #[cfg(windows)]
@@ -1411,7 +1411,7 @@ impl App {
                     ui.end_row();
                     ui.label("Quiet hours");
                     ui.horizontal(|ui| {
-                        ui.checkbox(&mut s.settings.quiet, "No sound or flashing from");
+                        tick_box(ui, &mut s.settings.quiet, "No sound or flashing from");
                         ui.add_enabled(s.settings.quiet, egui::DragValue::new(&mut s.settings.quiet_from).range(0..=23).suffix(":00"));
                         ui.label("to");
                         ui.add_enabled(s.settings.quiet, egui::DragValue::new(&mut s.settings.quiet_to).range(0..=23).suffix(":00"));
@@ -1493,7 +1493,7 @@ impl App {
             });
             ui.add_space(12.0);
             flow_card(ui, "INTERNET DESTINATIONS & DEVICES", |ui| {
-                ui.checkbox(&mut s.settings.geo_lookup, "Show which countries this computer's traffic goes to");
+                tick_box(ui, &mut s.settings.geo_lookup, "Show which countries this computer's traffic goes to");
                 ui.label(
                     RichText::new("Sends internet addresses (never your home devices, never content) to the free service ip-api.com to find their country. Off by default.")
                         .size(12.0)
@@ -1510,7 +1510,7 @@ impl App {
             flow_card(ui, "BACKUP & RESTORE", |ui| {
                 ui.label(RichText::new("Saves settings, device names and rooms, trusted programs and speed test history to one file in your Documents folder.").size(12.5).color(MUTED));
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut self.backup_traffic, "Include traffic history (bigger file)");
+                    tick_box(ui, &mut self.backup_traffic, "Include traffic history (bigger file)");
                     if ui.button("💾  Make a backup").clicked() {
                         let b = crate::backup::make(s, self.backup_traffic);
                         self.toast = Some((
@@ -1560,10 +1560,10 @@ impl App {
                                 ui.add_space(6.0);
                                 let c = &mut self.restore_choice;
                                 ui.horizontal_wrapped(|ui| {
-                                    ui.checkbox(&mut c.settings, "Settings");
-                                    ui.checkbox(&mut c.devices, "Device names & watch settings");
-                                    ui.checkbox(&mut c.programs, "Trusted programs");
-                                    ui.checkbox(&mut c.speed, "Speed history");
+                                    tick_box(ui, &mut c.settings, "Settings");
+                                    tick_box(ui, &mut c.devices, "Device names & watch settings");
+                                    tick_box(ui, &mut c.programs, "Trusted programs");
+                                    tick_box(ui, &mut c.speed, "Speed history");
                                     ui.add_enabled(b.traffic.is_some(), egui::Checkbox::new(&mut c.traffic, "Traffic history (replaces current)"));
                                 });
                                 ui.horizontal(|ui| {

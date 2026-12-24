@@ -17,6 +17,8 @@ const CHANGES: &[(&str, &[&str])] = &[
             "Port forwards: the router's own services (SSH, DNS, settings pages, UniFi's 8080/8443/8843/8880) are no longer counted as open to the internet; they're listed separately",
             "Separate alert switches per device: goes offline, answers slowly, and other problems",
             "Settings, Alerts: buttons to set offline alerts (always-on devices only / all / none) and slow alerts (all / key gear only / none) on every device at once",
+            "0.20.1: section headings (like WHAT TO WATCH) are gold instead of dark grey, so they're easier to read",
+            "0.20.2: ticked checkboxes are gold with bright text, unticked ones dimmer; chosen options (Room / Type / None, filters) are gold too",
         ],
     ),
     (
@@ -312,7 +314,7 @@ impl App {
                 }
                 if !repo.is_empty() {
                     let mut auto = s.settings.check_updates;
-                    if ui.checkbox(&mut auto, "Check for updates automatically and tell me when one is ready").changed() {
+                    if tick_box(ui, &mut auto, "Check for updates automatically and tell me when one is ready").changed() {
                         s.settings.check_updates = auto;
                         s.dirty = true;
                     }

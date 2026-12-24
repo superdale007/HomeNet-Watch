@@ -108,7 +108,7 @@ impl App {
             if ui.selectable_label(self.floor_panel, "Floor plan\u{2026}").clicked() {
                 self.floor_panel = !self.floor_panel;
             }
-            if ui.checkbox(&mut s.settings.map_lines, "Connection lines").changed() {
+            if tick_box(ui, &mut s.settings.map_lines, "Connection lines").changed() {
                 s.dirty = true;
             }
             ui.separator();

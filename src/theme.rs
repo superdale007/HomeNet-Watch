@@ -42,8 +42,9 @@ pub fn apply(ctx: &egui::Context) {
     v.extreme_bg_color = Color32::from_rgb(0x0B, 0x10, 0x19);
     v.faint_bg_color = CARD_HI;
     v.override_text_color = Some(TEXT);
-    v.selection.bg_fill = Color32::from_rgb(0x2B, 0x55, 0x8F);
-    v.selection.stroke = egui::Stroke::new(1.0f32, BLUE);
+    // chosen options (Room / Type / None, filters, tabs) and text highlights: gold
+    v.selection.bg_fill = Color32::from_rgb(0x5E, 0x4A, 0x16);
+    v.selection.stroke = egui::Stroke::new(1.0f32, GOLD);
     v.hyperlink_color = BLUE;
     v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0f32, BORDER);
     v.widgets.inactive.bg_fill = CARD_HI;

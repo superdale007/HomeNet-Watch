@@ -13,7 +13,7 @@ impl App {
         flow_card(ui, "HOME ASSISTANT", |ui| {
             ui.label("Share your devices, internet status, NAS stats and alerts with Home Assistant, so it can act on them: for example restart the modem's smart plug when the internet drops, or flash a light when an unknown device joins.");
             ui.add_space(6.0);
-            if ui.checkbox(&mut s.settings.ha_enabled, "Connect to Home Assistant").changed() {
+            if tick_box(ui, &mut s.settings.ha_enabled, "Connect to Home Assistant").changed() {
                 s.dirty = true;
             }
             let st = crate::homeassistant::status();

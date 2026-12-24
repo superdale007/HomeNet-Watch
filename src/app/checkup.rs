@@ -75,7 +75,7 @@ impl App {
     pub(super) fn checkup(&mut self, ui: &mut Ui, s: &mut Shared) {
         let ctx = ui.ctx().clone();
         let checks = self.checks.clone();
-        egui::CollapsingHeader::new(RichText::new("CHECKUP: MAKE SURE EVERYTHING WORKS").size(13.0).color(MUTED).strong())
+        egui::CollapsingHeader::new(RichText::new("CHECKUP: MAKE SURE EVERYTHING WORKS").size(13.0).color(GOLD).strong())
             .id_salt("checkup")
             .default_open(true)
             .show(ui, |ui| {

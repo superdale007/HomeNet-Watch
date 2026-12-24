@@ -732,7 +732,7 @@ impl App {
 }
 
 fn section_title(ui: &mut Ui, t: &str) {
-    ui.label(RichText::new(t).size(11.0).color(FAINT).strong());
+    ui.label(RichText::new(t).size(11.5).color(GOLD).strong());
 }
 
 /// A simple clickable table: header plus `n` rows drawn by `row`.

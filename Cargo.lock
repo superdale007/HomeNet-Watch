@@ -1790,7 +1790,7 @@ dependencies = [
 
 [[package]]
 name = "homenet-watch"
-version = "0.20.0"
+version = "0.20.2"
 dependencies = [
  "aes",
  "cbc",

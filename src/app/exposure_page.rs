@@ -160,7 +160,7 @@ impl App {
                 });
                 ui.add_space(10.0);
             }
-            if ui.checkbox(&mut s.settings.exposure_auto, "Do a quick check by itself once a day (alerts when a new port opens)").changed() {
+            if tick_box(ui, &mut s.settings.exposure_auto, "Do a quick check by itself once a day (alerts when a new port opens)").changed() {
                 s.dirty = true;
             }
         });

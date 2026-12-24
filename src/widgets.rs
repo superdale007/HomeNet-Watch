@@ -28,7 +28,7 @@ pub fn flow_card(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             if !title.is_empty() {
-                ui.label(egui::RichText::new(title).size(13.0).color(MUTED).strong());
+                ui.label(egui::RichText::new(title).size(13.0).color(GOLD).strong());
                 ui.add_space(4.0);
             }
             add(ui);
@@ -275,4 +275,47 @@ pub fn ms(v: Option<f32>) -> String {
         Some(x) => format!("{:.0} ms", x),
         None => "—".into(),
     }
+}
+
+/// A checkbox: gold when ticked, with its text bright; unticked boxes and their text are dimmer.
+pub fn tick_box(ui: &mut Ui, checked: &mut bool, text: impl Into<String>) -> egui::Response {
+    let text: String = text.into();
+    let enabled = ui.is_enabled();
+    let size = 16.0;
+    let gap = if text.is_empty() { 0.0 } else { 8.0 };
+    let col = if !enabled {
+        FAINT
+    } else if *checked {
+        TEXT
+    } else {
+        MUTED
+    };
+    let wrap = (ui.available_width() - size - gap).max(40.0);
+    let galley = ui.painter().layout(text.clone(), egui::FontId::proportional(14.0), col, wrap);
+    let h = galley.size().y.max(size).max(ui.spacing().interact_size.y - 4.0);
+    let (rect, mut resp) = ui.allocate_exact_size(vec2(size + gap + galley.size().x, h), Sense::click());
+    if resp.clicked() && enabled {
+        *checked = !*checked;
+        resp.mark_changed();
+    }
+    let now = *checked;
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, enabled, now, &text));
+    if ui.is_rect_visible(rect) {
+        let p = ui.painter();
+        let b = Rect::from_center_size(pos2(rect.left() + size / 2.0, rect.top() + h.min(galley.size().y.max(size)) / 2.0), vec2(size, size));
+        let hover = resp.hovered() && enabled;
+        if *checked {
+            let fill = if !enabled { GOLD.gamma_multiply(0.4) } else if hover { Color32::from_rgb(0xF5, 0xCA, 0x5C) } else { GOLD };
+            p.rect_filled(b, 4.0, fill);
+            let pts = vec![pos2(b.left() + 3.5, b.center().y + 0.5), pos2(b.left() + 6.8, b.bottom() - 3.8), pos2(b.right() - 3.2, b.top() + 4.0)];
+            p.add(Shape::line(pts, Stroke::new(2.2f32, NAV)));
+        } else {
+            let border = if hover { GOLD.gamma_multiply(0.8) } else { GRAY };
+            p.rect(b, 4.0, Color32::from_rgb(0x0B, 0x10, 0x19), Stroke::new(1.5f32, border), StrokeKind::Inside);
+        }
+        if !text.is_empty() {
+            p.galley(pos2(b.right() + gap, b.center().y - galley.size().y.min(20.0) / 2.0), galley, col);
+        }
+    }
+    resp
 }

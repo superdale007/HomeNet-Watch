@@ -5,7 +5,7 @@ use super::*;
 impl App {
     pub(super) fn settings_away(&mut self, ui: &mut Ui, s: &mut Shared) {
         flow_card(ui, "RUNNING IN THE BACKGROUND", |ui| {
-            ui.checkbox(&mut s.settings.keep_running, "Keep watching when I close the window");
+            tick_box(ui, &mut s.settings.keep_running, "Keep watching when I close the window");
             let how = if cfg!(any(windows, target_os = "macos")) {
                 "Closing the window hides it; HomeNet Watch keeps checking and alerting. Open it again from its icon by the clock, where you can also quit."
             } else {
@@ -14,7 +14,7 @@ impl App {
             ui.label(RichText::new(how).size(12.0).color(MUTED));
             ui.add_space(6.0);
             let mut auto = self.autostart;
-            if ui.checkbox(&mut auto, "Start HomeNet Watch when I sign in to this computer").changed() {
+            if tick_box(ui, &mut auto, "Start HomeNet Watch when I sign in to this computer").changed() {
                 match crate::background::set_autostart(auto) {
                     Ok(()) => {
                         self.autostart = auto;
@@ -28,7 +28,7 @@ impl App {
             let menu = crate::shortcut::menu_name();
             let mut listed = crate::shortcut::exists();
             let label = if cfg!(windows) { "Show HomeNet Watch in the Start menu (so Windows search finds it)".to_string() } else { format!("Show HomeNet Watch in the {}", menu) };
-            if ui.checkbox(&mut listed, label).changed() {
+            if tick_box(ui, &mut listed, label).changed() {
                 super::update_popup::start_shortcut(&self.checks, listed, ui.ctx().clone());
                 s.settings.shortcut_offered = true;
                 s.dirty = true;
@@ -62,9 +62,9 @@ impl App {
                 ui.selectable_value(&mut s.settings.remote_min, 2, "critical alerts only (something went offline, a disk failed…)");
                 ui.selectable_value(&mut s.settings.remote_min, 1, "warnings too");
             });
-            ui.checkbox(&mut s.settings.quiet_remote, "Hold them back during quiet hours too");
+            tick_box(ui, &mut s.settings.quiet_remote, "Hold them back during quiet hours too");
             ui.add_space(8.0);
-            ui.checkbox(&mut s.settings.ntfy_enabled, "Send alerts to my phone (with the free ntfy app)");
+            tick_box(ui, &mut s.settings.ntfy_enabled, "Send alerts to my phone (with the free ntfy app)");
             if !s.settings.ntfy_enabled {
                 return;
             }

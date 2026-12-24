@@ -41,7 +41,7 @@ impl App {
                 egui::Frame::new().fill(CARD).stroke(Stroke::new(1.0f32, if r.fired.is_empty() { BORDER } else { severity_color(r.severity) })).corner_radius(10.0).inner_margin(12.0).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        if ui.checkbox(&mut r.enabled, "").on_hover_text("Turn this rule on or off").changed() {
+                        if tick_box(ui, &mut r.enabled, "").on_hover_text("Turn this rule on or off").changed() {
                             changed = true;
                         }
                         let (r_, _) = ui.allocate_exact_size(vec2(8.0, 16.0), Sense::hover());
@@ -146,7 +146,7 @@ impl App {
                 // when
                 ui.label(RichText::new("Time").strong());
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut r.window, "only between");
+                    tick_box(ui, &mut r.window, "only between");
                     ui.add_enabled_ui(r.window, |ui| {
                         hour_combo(ui, "rule_from", &mut r.from);
                         ui.label("and");
@@ -176,7 +176,7 @@ impl App {
                 ui.end_row();
                 ui.label("");
                 ui.vertical(|ui| {
-                    ui.checkbox(&mut r.phone, "Also tell my phone (even during quiet hours)");
+                    tick_box(ui, &mut r.phone, "Also tell my phone (even during quiet hours)");
                     if r.phone && !s.settings.ntfy_enabled {
                         ui.label(RichText::new("Phone alerts are off: turn them on in Settings, Phone alerts.").size(12.0).color(AMBER));
                     }

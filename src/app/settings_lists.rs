@@ -72,7 +72,7 @@ impl App {
                 }
                 super::checkup::show_result(ui, &checks, "lists");
             });
-            if ui.checkbox(&mut s.settings.lists_auto, "Update the lists by themselves once a week").changed() {
+            if tick_box(ui, &mut s.settings.lists_auto, "Update the lists by themselves once a week").changed() {
                 s.dirty = true;
             }
             ui.label(

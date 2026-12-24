@@ -389,7 +389,7 @@ fn device_card(ui: &mut Ui, d: &Device, st: &Settings, w: f32, confirming: bool,
 }
 
 fn section_title(ui: &mut Ui, t: &str) {
-    ui.label(RichText::new(t).size(11.0).color(FAINT).strong());
+    ui.label(RichText::new(t).size(11.5).color(GOLD).strong());
 }
 
 fn short_descr(d: &str) -> String {
